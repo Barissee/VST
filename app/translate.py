@@ -1,4 +1,4 @@
-"""Schritt 3: Englisch -> Tuerkisch mit TranslateGemma ueber das lokale Ollama."""
+"""Schritt 3: Englisch -> Zielsprache mit TranslateGemma ueber das lokale Ollama."""
 import atexit
 import json
 import os
@@ -9,13 +9,14 @@ import urllib.request
 
 from common import (MODELS, OLLAMA, OLLAMA_EXE, OLLAMA_HOST, TRANSLATE_MODEL, Cancelled,
                     StepError)
+from sprachen import SPRACHEN
 
 PROMPT = (
-    "You are a professional English (en) to Turkish (tr) translator. Your goal is to "
+    "You are a professional English (en) to {name} ({code}) translator. Your goal is to "
     "accurately convey the meaning and nuances of the original English text while adhering "
-    "to Turkish grammar, vocabulary, and cultural sensitivities.\n"
-    "Produce only the Turkish translation, without any additional explanations or commentary. "
-    "Please translate the following English text into Turkish:\n\n\n"
+    "to {name} grammar, vocabulary, and cultural sensitivities.\n"
+    "Produce only the {name} translation, without any additional explanations or commentary. "
+    "Please translate the following English text into {name}:\n\n\n"
 )
 BATCH = 8
 
@@ -84,10 +85,12 @@ def warm_up():
         pass        # _translate versucht es mehrmals und meldet den Fehler
 
 
-def _translate(text):
+def _translate(text, lang):
+    s = SPRACHEN[lang]
+    prompt = PROMPT.format(name=s.english, code=s.code or lang)
     body = {
         "model": TRANSLATE_MODEL,
-        "messages": [{"role": "user", "content": PROMPT + text}],
+        "messages": [{"role": "user", "content": prompt + text}],
         "stream": False,
         "keep_alive": "5m",
         "options": OPTIONS,
@@ -110,18 +113,18 @@ def _lines(text):
     return [l.strip() for l in text.splitlines() if l.strip()]
 
 
-def translate_batch(texts):
+def translate_batch(texts, lang):
     """Mehrere Saetze zusammen geben dem Modell Kontext. Passt die Zeilenzahl
     danach nicht, wird Satz fuer Satz uebersetzt."""
     texts = [" ".join(t.split()) for t in texts]
     if len(texts) > 1:
-        got = _lines(_translate("\n".join(texts)))
+        got = _lines(_translate("\n".join(texts), lang))
         if len(got) == len(texts):
             return got
-    return [" ".join(_lines(_translate(t))) for t in texts]
+    return [" ".join(_lines(_translate(t, lang))) for t in texts]
 
 
-def translate_segments(segments, on_progress, cancelled, save):
+def translate_segments(segments, lang, on_progress, cancelled, save):
     ensure_ollama()
     warm_up()
     todo = [s for s in segments if s["en"].strip() and not s.get("tr", "").strip()]
@@ -131,7 +134,7 @@ def translate_segments(segments, on_progress, cancelled, save):
                 raise Cancelled()
             on_progress(sum(len(s["en"]) for s in todo[:i]), f"Übersetzung: Satz {i + 1} von {len(todo)}")
             part = todo[i:i + BATCH]
-            for s, tr in zip(part, translate_batch([s["en"] for s in part])):
+            for s, tr in zip(part, translate_batch([s["en"] for s in part], lang)):
                 s["tr"] = tr
             save()
     finally:

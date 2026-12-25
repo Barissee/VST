@@ -1,6 +1,7 @@
 """Gemeinsame Pfade und Hilfsfunktionen."""
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -152,6 +153,11 @@ def _ts(t: float) -> str:
 
 
 def _wrap(text: str, width: int) -> list:
+    if len(re.findall(r"[\u3040-\u30ff\u4e00-\u9fff]", text)) > len(text) / 3:
+        # Chinesisch und Japanisch haben keine Leerzeichen, die Zeichen sind doppelt so breit
+        n = width // 2
+        # Satzzeichen duerfen nicht am Zeilenanfang stehen
+        return re.findall(rf"\S.{{0,{n - 1}}}[。！？、，；：」』）]*", text)
     lines, cur = [], ""
     for w in text.split():
         if cur and len(cur) + 1 + len(w) > width:

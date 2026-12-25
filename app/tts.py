@@ -1,16 +1,17 @@
-"""Schritt 4: tuerkischen Text sprechen (laeuft in env-tts).
+"""Schritt 4: uebersetzten Text sprechen (laeuft in env-tts).
 
-Aufruf: tts.py <stimmprobe.wav oder "">
+Aufruf: tts.py <stimmprobe.wav oder ""> <Sprache>
 Danach je Zeile auf stdin ein Satz {"out": wav, "text": str}; Antwort "@@fertig".
 """
 import json
 import os
-import re
 import sys
 import wave
 
 import numpy as np
 import torch
+
+from sprachen import SPRACHEN, STANDARD, chunks
 
 
 def say(word):
@@ -36,37 +37,26 @@ def trim(x, sr):
     return y
 
 
-def chunks(text, limit=260):
-    """Sehr langen Text an Satzzeichen teilen, sonst verschluckt das Modell Teile."""
-    out, cur = [], ""
-    for part in re.split(r"(?<=[.!?…,;:])\s+", text):
-        if cur and len(cur) + len(part) + 1 > limit:
-            out.append(cur)
-            cur = part
-        else:
-            cur = f"{cur} {part}".strip()
-    return out + [cur] if cur else out
-
-
-def speak(model, text, sr, kw):
+def speak(model, text, sr, kw, lang):
     """Erkennt an der Laenge, wenn das Modell etwas verschluckt oder dazuerfindet."""
-    expected = max(len(text) / 15.0, 0.5)
+    expected = max(len(text) / SPRACHEN[lang].tempo, 0.5)
     best, best_err = None, None
     for attempt in range(4):
         torch.manual_seed(1000 + attempt)
-        x = trim(model.generate(text, language_id="tr", **kw).squeeze(0).numpy()
+        x = trim(model.generate(text, language_id=lang, **kw).squeeze(0).numpy()
                  .astype(np.float32), sr)
         ratio = max(len(x) / sr, 0.01) / expected
         err = abs(float(np.log(ratio)))
         if best is None or err < best_err:
             best, best_err = x, err
-        if 0.6 <= ratio <= 1.7 or (len(text) < 12 and 0.4 <= ratio <= 2.6):
+        if 0.6 <= ratio <= 1.7 or (expected < 0.8 and 0.4 <= ratio <= 2.6):
             break
     return best
 
 
 def main():
     ref = sys.argv[1] if len(sys.argv) > 1 else ""
+    lang = sys.argv[2] if len(sys.argv) > 2 else STANDARD
     device = os.environ.get("VIDEOTR_GERAET") or (
         "mps" if torch.backends.mps.is_available() else "cpu")
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
@@ -77,7 +67,7 @@ def main():
 
     model = ChatterboxMultilingualTTS.from_pretrained(device=device)
     sr = model.sr
-    # Stimmprobe ist nicht tuerkisch: cfg_weight 0 verhindert, dass der Akzent mitkommt
+    # Stimmprobe ist in einer anderen Sprache: cfg_weight 0 verhindert, dass der Akzent mitkommt
     kw = {"cfg_weight": 0.0, "exaggeration": 0.5, "temperature": 0.7}
     try:
         if ref:
@@ -85,7 +75,7 @@ def main():
         if device == "mps" and tts_schnell.beschleunigen(model):
             print("Sprachmodell: MLX", file=sys.stderr, flush=True)
         if device == "mps":     # Probesatz: klappt Metal hier wirklich?
-            if not np.isfinite(speak(model, "Merhaba, nasılsınız?", sr, kw)).all():
+            if not np.isfinite(speak(model, "Merhaba, nasılsınız?", sr, kw, "tr")).all():
                 raise RuntimeError("Metal liefert ungueltige Werte")
     except (RuntimeError, TypeError, NotImplementedError) as e:
         if device != "mps" or "out of memory" in str(e).lower():
@@ -103,7 +93,7 @@ def main():
 
     for line in sys.stdin:
         it = json.loads(line)
-        x = np.concatenate([speak(model, t, sr, kw) for t in chunks(it["text"])])
+        x = np.concatenate([speak(model, t, sr, kw, lang) for t in chunks(it["text"], lang)])
         if not len(x):
             x = np.zeros(int(sr * 0.2), np.float32)
         tmp = it["out"] + ".tmp"

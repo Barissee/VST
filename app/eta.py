@@ -3,6 +3,7 @@ import threading
 import time
 
 from common import MODELS, read_json, write_json
+from sprachen import SPRACHEN
 
 FILE = MODELS / "tempo.json"
 # Sekunden je Einheit: asr, bild und mix je Videosekunde, tr je Zeichen,
@@ -16,9 +17,10 @@ CHARS_EN, CHARS_TR = 14.5, 21.0     # Zeichen je Videosekunde, tr mit dem Zuschl
 SENTENCE = 35
 
 
-def speech(texts) -> float:
-    """Menge fuer den Schritt tts."""
-    return float(sum(len(t) + SENTENCE for t in texts))
+def speech(texts, lang) -> float:
+    """Menge fuer den Schritt tts. Umgerechnet, denn ein chinesisches Zeichen dauert laenger."""
+    per_char = 15 / SPRACHEN[lang].tempo
+    return float(sum(len(t) * per_char + SENTENCE for t in texts))
 
 
 def known_rates():

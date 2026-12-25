@@ -31,10 +31,10 @@ def free_memory() -> list:
 
 
 class Pool:
-    def __init__(self, items, ref, log_dir, cancelled, procs: set, on_ready, on_item):
+    def __init__(self, items, ref, lang, log_dir, cancelled, procs: set, on_ready, on_item):
         # Lange Saetze zuerst, dann werden am Ende alle etwa gleichzeitig fertig
         self.queue = sorted(items, key=lambda i: -len(i["text"]))
-        self.ref, self.log_dir = ref, log_dir
+        self.ref, self.lang, self.log_dir = ref, lang, log_dir
         self.cancelled, self.procs = cancelled, procs
         self.on_ready, self.on_item = on_ready, on_item
         self.cond = threading.Condition()
@@ -111,7 +111,8 @@ class Pool:
         env.update(TQDM_DISABLE="1")
         item = None
         with open(log, "w", encoding="utf-8") as lf:
-            proc = subprocess.Popen([PY_TTS, str(APP / "tts.py"), self.ref or ""], cwd=str(APP),
+            proc = subprocess.Popen([PY_TTS, str(APP / "tts.py"), self.ref or "", self.lang],
+                                    cwd=str(APP),
                                     env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=lf, text=True, encoding="utf-8", errors="replace",
                                     creationflags=NO_WINDOW)

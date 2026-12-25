@@ -21,6 +21,7 @@ from starlette.requests import ClientDisconnect
 
 import mix
 import monitor
+import sprachen
 import strecken
 import translate
 import voice
@@ -36,7 +37,7 @@ AUDIO_EXT = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
 BUSY = {"wartet", "laeuft"}
 # Lautstaerken in Prozent. Original aus, damit sich die Stimmen nicht ueberlagern
 DEFAULT_OPTIONS = {"voice": "original", "auto": False, "vol_orig": 0, "vol_tr": 100,
-                   "slow": False}
+                   "slow": False, "lang": sprachen.STANDARD}
 
 lock = threading.RLock()
 jobs: "queue.Queue[tuple[str, str]]" = queue.Queue()
@@ -268,9 +269,10 @@ def step_text(pid):
         show(msg)
 
     show("Übersetzung wird vorbereitet")
-    translate.translate_segments(segs, tr_progress, lambda: cancel_flags.get(pid), save)
+    translate.translate_segments(segs, load(pid)["options"]["lang"], tr_progress,
+                                 lambda: cancel_flags.get(pid), save)
     eta.finish()
-    save_texts(d, segs)
+    save_texts(d, segs, load(pid)["options"]["lang"])
 
 
 def make_reference(pid, segs) -> Path:
@@ -299,15 +301,15 @@ def make_reference(pid, segs) -> Path:
     return ref
 
 
-def save_texts(d, segs):
+def save_texts(d, segs, lang):
     """Untertitel passend zum fertigen Video, auch wenn das Bild verlangsamt wurde."""
     mix.write_texts(d, [{**s, "start": s.get("at", s["start"]), "end": s.get("at_end", s["end"])}
-                        for s in segs])
+                        for s in segs], lang)
 
 
-def speak_all(pid, ref, todo):
+def speak_all(pid, ref, lang, todo):
     eta, show, guard = etas[pid], shower(pid), threading.Lock()
-    total = speech(i["text"] for i in todo)
+    total = speech((i["text"] for i in todo), lang)
     done = {"n": 0, "chars": 0}
     eta.begin("tts", total)
     show("Stimme wird geladen")
@@ -323,11 +325,11 @@ def speak_all(pid, ref, todo):
     def on_item(item):
         with guard:
             done["n"] += 1
-            done["chars"] += speech([item["text"]])
+            done["chars"] += speech([item["text"]], lang)
             eta.tick(done["chars"])
             update()
 
-    voice.Pool(todo, str(ref) if ref else None, PROJECTS / pid,
+    voice.Pool(todo, str(ref) if ref else None, lang, PROJECTS / pid,
                lambda: bool(cancel_flags.get(pid)), procs_of(pid), on_ready, on_item).run()
     check_cancel(pid)
     eta.finish()
@@ -363,11 +365,12 @@ def step_dub(pid):
     d = PROJECTS / pid
     work = d / "arbeit"
     p = load(pid)
-    opts = p["options"]
+    opts, lang = p["options"], p["options"]["lang"]
+    names = sprachen.files(lang)
     all_segs = load_segs(pid)
     segs = [s for s in all_segs if s["tr"].strip()]
     if not segs:
-        raise StepError("Es gibt keinen türkischen Text zum Sprechen.")
+        raise StepError("Es gibt keinen übersetzten Text zum Sprechen.")
     patch(pid, msg="Stimme wird vorbereitet")
     ref = None
     if opts["voice"] == "original":
@@ -384,13 +387,14 @@ def step_dub(pid):
     items, clips = [], []
     for s in segs:
         text = " ".join(s["tr"].split())
-        key = hashlib.sha256(f"v1|{voice_id}|{text}".encode()).hexdigest()[:24]
+        kind = voice_id if lang == sprachen.STANDARD else f"{lang}|{voice_id}"
+        key = hashlib.sha256(f"v1|{kind}|{text}".encode()).hexdigest()[:24]
         clips.append(clip_dir / f"{key}.wav")
         items.append({"out": str(clips[-1]), "text": text})
     todo = list({i["out"]: i for i in items if not Path(i["out"]).exists()}.values())
-    etas[pid].expect("tts", speech(i["text"] for i in todo))
+    etas[pid].expect("tts", speech((i["text"] for i in todo), lang))
     if todo:
-        speak_all(pid, ref, todo)
+        speak_all(pid, ref, lang, todo)
     check_cancel(pid)
 
     duration = probe(source_of(pid))["duration"]
@@ -427,25 +431,25 @@ def step_dub(pid):
     for s, moved, t in zip(segs, timed, timing):
         s["speed"] = round(t["speed"], 2)
         s["lag"] = round(t["start"] - moved["start"], 2)
-    srt, new_video = work / "neu.srt", d / "tmp_video_tuerkisch.mp4"
+    srt, new_video = work / "neu.srt", d / "tmp_video.mp4"
     srt.write_text(mix.make_srt(timed, "tr"), encoding="utf-8")
     # Merken, zu welchem Zeitablauf der Originalton fuer den Player gehoert
-    mark, key = work / "ton_original.key", tl.key if tl else "normal"
+    mark, key = work / (Path(names["ton_orig"][0]).stem + ".key"), tl.key if tl else "normal"
     known = mark.read_text() if mark.exists() else "normal"
     with ThreadPoolExecutor(1) as ex:
-        tracks = ex.submit(mix.preview_tracks, d, original, work / "stimme.wav", known != key,
-                           job_of(pid))
-        mix.mux(video, work / "tr.wav", srt, new_video, prog, duration, original if tl else None,
-                job_of(pid))
+        tracks = ex.submit(mix.preview_tracks, d, original, work / "stimme.wav", lang,
+                           known != key, job_of(pid))
+        mix.mux(video, work / "tr.wav", srt, new_video, lang, prog, duration,
+                original if tl else None, job_of(pid))
         ready = tracks.result()
     check_cancel(pid)
     # Erst jetzt alles zusammen tauschen: nach einem Abbruch bleibt das alte Video ganz
-    for new, target in [(new_video, d / "video_tuerkisch.mp4"), *ready]:
+    for new, target in [(new_video, d / names["video"][0]), *ready]:
         new.replace(target)
     mark.write_text(key)
     with lock:
         write_json(segs_path(pid), all_segs)
-    save_texts(d, all_segs)
+    save_texts(d, all_segs, lang)
     srt.unlink(missing_ok=True)
     for name in ("tr.wav", "stimme.wav"):
         (work / name).unlink(missing_ok=True)
@@ -580,11 +584,12 @@ async def receive(request: Request, target: Path):
 
 @app.post("/api/projects")
 async def create(request: Request, name: str, voice: str = "original",
-                 auto: bool = False, slow: bool = False):
+                 auto: bool = False, slow: bool = False, lang: str = None):
     ext = Path(name).suffix.lower()
     if ext not in VIDEO_EXT:
         raise HTTPException(400, "Dieses Dateiformat wird nicht unterstützt.")
-    opts = clean_options({"voice": voice, "auto": auto, "slow": slow}, settings())
+    opts = clean_options({"voice": voice, "auto": auto, "slow": slow,
+                          **({"lang": lang} if lang else {})}, settings())
     pid = uuid.uuid4().hex[:12]
     d = PROJECTS / pid
     d.mkdir(parents=True)
@@ -636,6 +641,8 @@ def clean_options(new, old=None):
     o.update({k: v for k, v in new.items() if k in DEFAULT_OPTIONS})
     if o["voice"] not in ("original", "standard", "eigene"):
         raise HTTPException(400, "Unbekannte Stimme")
+    if not isinstance(o["lang"], str) or o["lang"] not in sprachen.SPRACHEN:
+        raise HTTPException(400, "Unbekannte Sprache")
     for k in ("vol_orig", "vol_tr"):
         if isinstance(o[k], bool) or not isinstance(o[k], (int, float)) or not 0 <= o[k] <= 100:
             raise HTTPException(400, "Ungültige Lautstärke")
@@ -682,6 +689,11 @@ async def put_options(pid: str, request: Request):
     return {"ok": True}
 
 
+@app.get("/api/languages")
+def get_languages():
+    return list(sprachen.SPRACHEN)
+
+
 @app.get("/api/system")
 def get_system():
     return monitor.read()
@@ -693,8 +705,9 @@ def get_project(pid: str):
     p = live(load(pid))
     p["segments"] = load_segs(pid)
     p["has_source"] = (d / p["source"]).exists()
-    p["has_video"] = (d / "video_tuerkisch.mp4").exists()
-    p["has_tracks"] = all((d / FILES[k][0]).exists() for k in ("ton_tr", "ton_orig"))
+    names = sprachen.files(p["options"]["lang"])
+    p["has_video"] = (d / names["video"][0]).exists()
+    p["has_tracks"] = all((d / names[k][0]).exists() for k in ("ton_tr", "ton_orig"))
     p["has_own_voice"] = (d / "arbeit" / "eigene.wav").exists()
     return p
 
@@ -713,7 +726,7 @@ async def save_segments(pid: str, request: Request):
             if str(s["id"]) in changes:
                 s["tr"] = " ".join(changes[str(s["id"])].split())
         write_json(segs_path(pid), segs)
-        save_texts(d, segs)
+        save_texts(d, segs, load(pid)["options"]["lang"])
     return {"ok": True}
 
 
@@ -729,8 +742,37 @@ async def start(pid: str, request: Request):
     if load(pid)["status"] in BUSY:
         raise HTTPException(409, "Dieses Projekt läuft schon.")
     if "options" in body:
-        patch(pid, options=clean_options(body["options"], load(pid)["options"]))
+        old = load(pid)["options"]       # die Sprache wechselt nur ueber /language
+        patch(pid, options={**clean_options(body["options"], old), "lang": old["lang"]})
     enqueue(pid, what)
+    return load(pid)
+
+
+@app.post("/api/projects/{pid}/language")
+async def change_language(pid: str, request: Request):
+    """Dasselbe Video in einer anderen Sprache. Texte und Videos der alten bleiben erhalten."""
+    d = pdir(pid)
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Ungültige Daten")
+    with lock:
+        p = load(pid)
+        if p["status"] in BUSY:
+            raise HTTPException(409, "Dieses Projekt läuft gerade.")
+        segs = load_segs(pid)
+        if not segs:
+            raise HTTPException(400, "Es gibt noch keinen Text.")
+        opts = clean_options({"lang": body.get("lang")}, p["options"])
+        sprachen.switch(segs, p["options"]["lang"], opts["lang"])
+        write_json(segs_path(pid), segs)
+        patch(pid, options=opts)
+        if all(s["tr"].strip() for s in segs if s["en"].strip()):      # war schon einmal uebersetzt
+            made = (d / sprachen.files(opts["lang"])["video"][0]).exists()
+            save_texts(d, segs, opts["lang"])       # Untertitel passend zu diesem Video
+            patch(pid, status="fertig" if made else "pruefen", step="dub" if made else "text",
+                  progress=1, msg="Fertig" if made else "Text ist fertig", error=None)
+        else:
+            enqueue(pid, "text")
     return load(pid)
 
 
@@ -792,24 +834,17 @@ def open_folder(pid: str):
     return {"ok": True}
 
 
-FILES = {
-    "video": ("video_tuerkisch.mp4", "türkisch.mp4"),
-    "ton_tr": ("ton_tuerkisch.m4a", "nur türkische Stimme.m4a"),
-    "ton_orig": ("ton_original.m4a", "Originalton.m4a"),
-    "srt_tr": ("tuerkisch.srt", "türkisch.srt"), "srt_en": ("englisch.srt", "englisch.srt"),
-    "txt_tr": ("tuerkisch.txt", "türkisch.txt"), "txt_en": ("englisch.txt", "englisch.txt"),
-}
-
-
 @app.get("/api/projects/{pid}/file/{kind}")
 def get_file(pid: str, kind: str, download: bool = False):
     d = pdir(pid)
     if kind == "original" and source_of(pid).exists():
         return FileResponse(source_of(pid))
-    if kind not in FILES or not (d / FILES[kind][0]).exists():
+    p = load(pid)
+    names = sprachen.files(p["options"]["lang"])
+    if kind not in names or not (d / names[kind][0]).exists():
         raise HTTPException(404, "Datei gibt es noch nicht")
-    name = f"{load(pid)['name']} - {FILES[kind][1]}" if download else None
-    return FileResponse(d / FILES[kind][0], filename=name)
+    name = f"{p['name']} - {names[kind][1]}" if download else None
+    return FileResponse(d / names[kind][0], filename=name)
 
 
 @app.post("/api/quit")

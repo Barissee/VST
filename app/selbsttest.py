@@ -13,10 +13,12 @@ import urllib.request
 from pathlib import Path
 
 from common import ROOT, VERSATZ, probe
+from sprachen import STANDARD, files
 
 PORT = str(8799 + VERSATZ)
 URL = f"http://127.0.0.1:{PORT}/api/"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+LANG = os.environ.get("VIDEOTR_SPRACHE") or STANDARD
 lines = []
 
 
@@ -41,7 +43,8 @@ def value(*cmd):
 
 def run(folder):
     video = (ROOT / "test.mp4").read_bytes()
-    p = req("POST", "projects?name=Selbsttest.mp4&voice=original&auto=true&slow=true", video)
+    p = req("POST", "projects?name=Selbsttest.mp4&voice=original&auto=true&slow=true"
+            f"&lang={LANG}", video)
     pid, t0, last, marks = p["id"], time.time(), None, []
     while p["status"] in ("neu", "wartet", "laeuft") and time.time() - t0 < 2400:
         key = re.sub(r"\d+", "", p["msg"])
@@ -58,10 +61,11 @@ def run(folder):
     d = folder / pid
     good = p["status"] == "fertig"
     if good:
-        out = probe(d / "video_tuerkisch.mp4")
+        made = d / files(LANG)["video"][0]
+        out = probe(made)
         note(f"Video: {p['duration']:.1f} s -> {out['duration']:.1f} s, Bild {out['has_video']}, "
              f"Ton {out['has_audio']}")
-        shutil.copy(d / "video_tuerkisch.mp4", ROOT / "testvideo_tuerkisch.mp4")
+        shutil.copy(made, ROOT / ("test" + made.name))
     for log in sorted(d.glob("Stimme-*.log")):
         for l in log.read_text(encoding="utf-8", errors="replace").splitlines():
             if l.startswith(("Geraet:", "Metal geht nicht")):

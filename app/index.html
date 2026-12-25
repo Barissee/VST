@@ -128,7 +128,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
     <h1>VST<small>Video Speech Translator</small></h1>
     <button class="main" id="new">Neues Video</button>
     <div id="list"></div>
-    <label for="lang"><span>Sprache</span></label>
+    <label for="lang"><span>Sprache der App</span></label>
     <select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="en">English</option></select>
   </aside>
   <main>
@@ -148,6 +148,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
       <div class="panel" id="up" hidden><p id="upMsg"></p><div class="bar" id="upBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="panel">
         <div class="opts">
+          <label><span>Übersetzen in</span><select id="nLang"></select></label>
           <label><span>Stimme</span><select id="nVoice">
             <option value="original">Stimme aus dem Video nachmachen</option>
             <option value="standard">Standardstimme</option></select></label>
@@ -173,7 +174,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
       <div class="panel" id="pVideo">
         <video id="player" controls preload="metadata"></video>
         <div id="volume" hidden>
-          <div class="vol"><label for="vTr">Türkische Stimme</label>
+          <div class="vol"><label for="vTr">Neue Stimme</label>
             <input type="range" id="vTr" min="0" max="100" step="5"><output id="vTrOut" for="vTr"></output>
             <button id="vTrMute"></button></div>
           <div class="vol"><label for="vOrig">Originalton</label>
@@ -184,6 +185,14 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
         </div>
         <p class="warn" id="vOld" hidden>Dieses Video wurde mit der alten Version gemacht. <button id="vMake">Lautstärke-Regler freischalten</button></p>
         <div class="row" style="margin-top:14px" id="downloads"></div>
+      </div>
+      <div class="panel" id="pLang" hidden>
+        <h3>Andere Sprache</h3>
+        <div class="opts">
+          <label><span>Übersetzen in</span><select id="oLang"></select></label>
+        </div>
+        <p class="mute">Texte und Videos in den anderen Sprachen bleiben gespeichert.</p>
+        <p><button id="langGo">Sprache wechseln</button></p>
       </div>
       <div class="panel" id="pDub" hidden>
         <h3 id="dubTitle"></h3>
@@ -200,7 +209,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
       </div>
       <div class="panel" id="pSegs" hidden>
         <h3>Text</h3>
-        <p class="mute">Klick auf die Zeit spielt die Stelle ab. Änderungen am türkischen Text werden automatisch gespeichert.</p>
+        <p class="mute">Klick auf die Zeit spielt die Stelle ab. Änderungen an der Übersetzung werden automatisch gespeichert.</p>
         <div id="segs"></div>
       </div>
     </section>
@@ -209,7 +218,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
 <div id="toast" role="alert" hidden></div>
 <script>
 const $ = id => document.getElementById(id);
-let current = null, project = null, segKey = "", videoKey = "", downloadKey = "", dirty = {}, saveTimer = null, uploading = false;
+let current = null, project = null, zielVon = null, segKey = "", videoKey = "", downloadKey = "", dirty = {}, saveTimer = null, uploading = false;
 
 const STATUS = {neu:"Neu", wartet:"Wartet", laeuft:"Läuft", pruefen:"Übersetzung prüfen", fertig:"Fertig",
                 fehler:"Fehler", abgebrochen:"Abgebrochen"};
@@ -358,11 +367,12 @@ async function readSys() {
 setInterval(readSys, SYS_SEC * 1000);
 
 // ---- Einstellungen fuer neue Videos merken
-const NEU = {nVoice:"voice", nSlow:"slow", nAuto:"auto"};
+const NEU = {nLang:"lang", nVoice:"voice", nSlow:"slow", nAuto:"auto"};
 const remember = o => api("settings", "PUT", o).catch(() => {});
 for (const [id, key] of Object.entries(NEU))
-  $(id).addEventListener("change", () => remember({[key]:id === "nVoice" ? $(id).value : $(id).checked}));
-api("settings").then(o => { $("nVoice").value = o.voice; $("nSlow").checked = o.slow; $("nAuto").checked = o.auto; }).catch(() => {});
+  $(id).addEventListener("change", () => remember({[key]:$(id).type === "checkbox" ? $(id).checked : $(id).value}));
+Promise.all([api("languages"), api("settings")]).then(([codes, o]) => {
+  ziele = codes; drawZiele(); zielVon = null; $("nLang").value = o.lang; $("nVoice").value = o.voice; $("nSlow").checked = o.slow; $("nAuto").checked = o.auto; }).catch(() => {});
 
 function toast(msg) { $("toast").textContent = tx(msg); $("toast").hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").hidden = true, 6000); }
@@ -382,7 +392,12 @@ const act = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.
 // Neue deutsche Texte hier mit [Türkisch, Englisch] eintragen, sonst erscheinen sie auf Deutsch.
 const TEXTE = {
 "Neues Video":["Yeni video","New video"],
-"Sprache":["Dil","Language"],
+"Sprache der App":["Uygulama dili","App language"],
+"Übersetzen in":["Çeviri dili","Translate into"],
+"Andere Sprache":["Başka dil","Another language"],
+"Texte und Videos in den anderen Sprachen bleiben gespeichert.":["Diğer dillerdeki metinler ve videolar kayıtlı kalır.","Texts and videos in the other languages are kept."],
+"Sprache wechseln":["Dili değiştir","Switch language"],
+"Unbekannte Sprache":["Bilinmeyen dil","Unknown language"],
 "YouTube-Link":["YouTube bağlantısı","YouTube link"],
 "YouTube-Video":["YouTube videosu","YouTube video"],
 "Video holen":["Videoyu getir","Get video"],
@@ -399,13 +414,13 @@ const TEXTE = {
 "Löschen":["Sil","Delete"],
 "Abbrechen":["İptal et","Cancel"],
 "Weitermachen":["Devam et","Continue"],
-"Türkische Stimme":["Türkçe ses","Turkish voice"],
+"Neue Stimme":["Yeni ses","New voice"],
 "Originalton":["Orijinal ses","Original audio"],
 "Lautstärke ins Video übernehmen":["Ses düzeyini videoya uygula","Apply volume to the video"],
 "Dieses Video wurde mit der alten Version gemacht.":["Bu video eski sürümle yapıldı.","This video was made with the old version."],
 "Lautstärke-Regler freischalten":["Ses ayarlarını etkinleştir","Unlock volume sliders"],
 "Stimmprobe auswählen":["Ses örneği seç","Choose voice sample"],
-"Klick auf die Zeit spielt die Stelle ab. Änderungen am türkischen Text werden automatisch gespeichert.":["Zamana tıklayınca o bölüm oynatılır. Türkçe metindeki değişiklikler otomatik kaydedilir.","Click a time to play that part. Changes to the Turkish text are saved automatically."],
+"Klick auf die Zeit spielt die Stelle ab. Änderungen an der Übersetzung werden automatisch gespeichert.":["Zamana tıklayınca o bölüm oynatılır. Çevirideki değişiklikler otomatik kaydedilir.","Click a time to play that part. Changes to the translation are saved automatically."],
 "Neu":["Yeni","New"],
 "Wartet":["Bekliyor","Waiting"],
 "Läuft":["Çalışıyor","Running"],
@@ -434,16 +449,14 @@ const TEXTE = {
 "Noch einmal vertonen":["Yeniden seslendir","Dub again"],
 "Übersetzung prüfen, dann vertonen":["Çeviriyi kontrol et, sonra seslendir","Review the translation, then dub"],
 "Neu vertonen":["Yeniden seslendir","Dub again"],
-"Türkische Stimme erzeugen":["Türkçe sesi oluştur","Create Turkish voice"],
+"Stimme erzeugen ({sprache})":["Sesi oluştur ({sprache})","Create voice ({sprache})"],
 "Stimmprobe ist gespeichert.":["Ses örneği kaydedildi.","Voice sample is saved."],
 "Etwa 10 Sekunden, nur eine Person, ohne Musik.":["Yaklaşık 10 saniye, tek kişi, müziksiz.","About 10 seconds, one person only, no music."],
-"Türkisches Video":["Türkçe video","Turkish video"],
-"Nur türkische Stimme":["Sadece Türkçe ses","Turkish voice only"],
-"Untertitel türkisch":["Türkçe altyazı","Turkish subtitles"],
-"Text türkisch":["Türkçe metin","Turkish text"],
-"Untertitel englisch":["İngilizce altyazı","English subtitles"],
-"Text englisch":["İngilizce metin","English text"],
-"Türkischer Text ab {at}":["{at} itibarıyla Türkçe metin","Turkish text from {at}"],
+"Video ({sprache})":["Video ({sprache})","Video ({sprache})"],
+"Nur die neue Stimme":["Sadece yeni ses","New voice only"],
+"Untertitel ({sprache})":["Altyazı ({sprache})","Subtitles ({sprache})"],
+"Text ({sprache})":["Metin ({sprache})","Text ({sprache})"],
+"Übersetzung ab {at}":["{at} itibarıyla çeviri","Translation from {at}"],
 "Zu lang für diese Stelle, wird schnell gesprochen. Kürzerer Text klingt besser.":["Bu bölüm için çok uzun, hızlı okunuyor. Daha kısa metin daha iyi duyulur.","Too long for this part, so it is spoken fast. Shorter text sounds better."],
 "Aus":["Kapalı","Off"],
 "Ausschalten":["Kapat","Turn off"],
@@ -507,7 +520,7 @@ const TEXTE = {
 "Die Videodatei fehlt.":["Video dosyası eksik.","The video file is missing."],
 "In diesem Video wurde keine Sprache gefunden.":["Bu videoda konuşma bulunamadı.","No speech was found in this video."],
 "Für das Nachmachen der Stimme gibt es zu wenig Sprache. Bitte die Standardstimme wählen.":["Sesi taklit etmek için yeterli konuşma yok. Lütfen standart sesi seç.","There is too little speech to imitate the voice. Please choose the standard voice."],
-"Es gibt keinen türkischen Text zum Sprechen.":["Seslendirilecek Türkçe metin yok.","There is no Turkish text to speak."],
+"Es gibt keinen übersetzten Text zum Sprechen.":["Seslendirilecek çevrilmiş metin yok.","There is no translated text to speak."],
 "Es wurde keine eigene Stimmprobe hochgeladen.":["Kendi ses örneğin yüklenmedi.","No voice sample of your own was uploaded."],
 "Unerwarteter Fehler: {e}":["Beklenmeyen hata: {e}","Unexpected error: {e}"],
 "Dieses Projekt läuft schon.":["Bu proje zaten çalışıyor.","This project is already running."],
@@ -578,9 +591,19 @@ for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w
   const n = w.currentNode, s = n.nodeValue.trim();
   if (s && !n.parentElement.closest("script,h1,#lang")) FEST.push([n, n.nodeValue, s]);
 }
+// Zielsprachen: die Kuerzel kommen vom Server, die Namen kennt das System in jeder Sprache
+let ziele = [];
+const nameOf = (code, l = lang) => { const n = new Intl.DisplayNames([l], {type:"language"}).of(code);
+  return n[0].toLocaleUpperCase(SPRACHEN[l]) + n.slice(1); };
+function drawZiele() {
+  const names = ziele.map(c => [c, nameOf(c)]).sort((a, b) => a[1].localeCompare(b[1], lang));
+  for (const id of ["nLang", "oLang"]) { const el = $(id), v = el.value;
+    el.replaceChildren(...names.map(([c, n]) => new Option(n, c))); if (v) el.value = v; }
+}
 function setLang(l) {
   lang = l; document.documentElement.lang = l; $("lang").value = l;
   for (const [n, full, s] of FEST) n.nodeValue = full.replace(s, () => tx(s));
+  drawZiele();
 }
 setLang(lang);
 $("lang").onchange = act(async () => {
@@ -608,7 +631,7 @@ async function upload(file) {
   if (!file || uploading) return;
   uploading = true; $("up").hidden = false; $("upMsg").textContent = tx("{name} wird übernommen", {name:file.name});
   try {
-    const q = new URLSearchParams({name:file.name, voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked});
+    const q = new URLSearchParams({name:file.name, voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked, lang:$("nLang").value});
     const p = await sendFile("projects?" + q, file, v => setBar($("upBar"), v < 1 ? v : null));
     await open(p.id);
   } catch (e) { toast(e.message); }
@@ -665,7 +688,7 @@ function draw(p) {
   const first = !project; project = p;
   $("viewProject").hidden = false;
   $("pName").textContent = p.name === "YouTube-Video" ? tx(p.name) : p.name;
-  $("pInfo").textContent = (p.duration ? clock(p.duration) + " · " : "") + tx(STATUS[p.status]);
+  $("pInfo").textContent = (p.duration ? clock(p.duration) + " · " : "") + nameOf(p.options.lang) + " · " + tx(STATUS[p.status]);
   $("pVideo").hidden = !p.has_source;
   drawRun(p);
   const stopped = p.status === "fehler" || p.status === "abgebrochen";
@@ -673,15 +696,19 @@ function draw(p) {
   const hasText = p.segments.length && p.segments.some(s => s.tr);
   $("pDub").hidden = busy(p) || !hasText || (stopped && p.step === "text");
   $("dubTitle").textContent = tx(p.has_video ? "Noch einmal vertonen" : "Übersetzung prüfen, dann vertonen");
-  $("dub").textContent = tx(p.has_video ? "Neu vertonen" : "Türkische Stimme erzeugen");
+  const sprache = nameOf(p.options.lang);
+  $("dub").textContent = tx(p.has_video ? "Neu vertonen" : "Stimme erzeugen ({sprache})", {sprache});
+  $("pLang").hidden = busy(p) || !p.segments.length;
+  if (first || p.options.lang !== zielVon) $("oLang").value = zielVon = p.options.lang;
+  $("langGo").disabled = $("oLang").value === p.options.lang;
   if (first) { $("oVoice").value = p.options.voice; $("oSlow").checked = p.options.slow; setVol(p.options); }
   $("ownRow").hidden = $("oVoice").value !== "eigene";
   $("ownInfo").textContent = tx(p.has_own_voice ? "Stimmprobe ist gespeichert." : "Etwa 10 Sekunden, nur eine Person, ohne Musik.");
 
   const ready = p.has_video && !busy(p), split = ready && p.has_tracks;
-  const vk = ready ? "video" + p.done + split : "original";
+  const vk = ready ? "video" + p.options.lang + p.done + split : "original";
   if (p.has_source && vk !== videoKey) { videoKey = vk;
-    const url = k => `/api/projects/${p.id}/file/${k}?v=${p.done || 0}`;
+    const url = k => `/api/projects/${p.id}/file/${k}?v=${p.done || 0}${p.options.lang}`;
     hasTracks = false; setSplit(false);
     $("player").src = url(ready ? "video" : "original");
     for (const [k, a] of Object.entries(tracks)) { a.pause(); if (split) a.src = url(k); else a.removeAttribute("src"); }
@@ -689,14 +716,14 @@ function draw(p) {
   $("volume").hidden = !split; $("vOld").hidden = !(ready && !split);
   drawVol();
   const dl = [];
-  if (p.has_video && !busy(p)) dl.push(["video","Türkisches Video"]);
-  if (split) dl.push(["ton_tr","Nur türkische Stimme"]);
-  if (hasText) dl.push(["srt_tr","Untertitel türkisch"],["txt_tr","Text türkisch"]);
-  if (p.segments.length && !busy(p)) dl.push(["srt_en","Untertitel englisch"],["txt_en","Text englisch"]);
-  const dk = p.id + busy(p) + dl;
+  if (p.has_video && !busy(p)) dl.push(["video","Video ({sprache})"]);
+  if (split) dl.push(["ton_tr","Nur die neue Stimme"]);
+  if (hasText) dl.push(["srt_tr","Untertitel ({sprache})"],["txt_tr","Text ({sprache})"]);
+  if (p.segments.length && !busy(p)) dl.push(["srt_en","Untertitel ({sprache})"],["txt_en","Text ({sprache})"]);
+  const dk = p.id + p.options.lang + busy(p) + dl;
   if (dk !== downloadKey) { downloadKey = dk;
   $("downloads").replaceChildren(...(busy(p) ? [] : dl).map(([k,t]) => {
-    const a = document.createElement("a"); a.className = "btn"; a.textContent = tx(t); a.setAttribute("download","");
+    const a = document.createElement("a"); a.className = "btn"; a.textContent = tx(t, {sprache:k.endsWith("_en") ? nameOf("en") : sprache}); a.setAttribute("download","");
     a.href = `/api/projects/${p.id}/file/${k}?download=true`;
     a.onclick = act(async e => { if (Object.keys(dirty).length) { e.preventDefault(); await flush(); location.href = a.href; } });
     return a; })); }
@@ -705,7 +732,7 @@ function draw(p) {
 
 function drawSegs(p) {
   $("pSegs").hidden = !p.segments.length;
-  const key = JSON.stringify([busy(p), p.has_video, p.segments.map(s => [s.id, s.speed, s.lag, s.at, busy(p) ? s.tr : 0])]);
+  const key = JSON.stringify([p.options.lang, busy(p), p.has_video, p.segments.map(s => [s.id, s.speed, s.lag, s.at, busy(p) ? s.tr : 0])]);
   if (key === segKey) return; segKey = key;
   $("segs").replaceChildren(...p.segments.map(s => {
     const row = document.createElement("div"); row.className = "seg";
@@ -714,8 +741,8 @@ function drawSegs(p) {
     t.onclick = () => { $("player").currentTime = at; $("player").play(); };
     const en = document.createElement("p"); en.textContent = s.en; en.lang = "en";
     const box = document.createElement("div");
-    const ta = document.createElement("textarea"); ta.rows = 1; ta.lang = "tr"; ta.disabled = busy(p);
-    ta.value = dirty[s.id] ?? s.tr; ta.setAttribute("aria-label", tx("Türkischer Text ab {at}", {at:clock(at)}));
+    const ta = document.createElement("textarea"); ta.rows = 1; ta.lang = p.options.lang; ta.dir = "auto"; ta.disabled = busy(p);
+    ta.value = dirty[s.id] ?? s.tr; ta.setAttribute("aria-label", tx("Übersetzung ab {at}", {at:clock(at)}));
     ta.oninput = () => { grow(ta); dirty[s.id] = ta.value; clearTimeout(saveTimer); saveTimer = setTimeout(act(flush), 800); };
     box.append(ta);
     if (s.speed >= 1.3 || s.lag > 1.5) { const w = document.createElement("small"); w.className = "warn";
@@ -791,7 +818,7 @@ $("linkForm").onsubmit = async e => {
   if (!url || $("linkGo").disabled) return;
   $("linkGo").disabled = true;
   try {
-    const p = await api("link", "POST", {url, options:{voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked}});
+    const p = await api("link", "POST", {url, options:{voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked, lang:$("nLang").value}});
     $("link").value = "";
     await open(p.id);
   } catch (err) { $("linkErr").textContent = tx(err.message); $("linkErr").hidden = false; }
@@ -819,6 +846,10 @@ $("ownPick").onclick = () => $("ownFile").click();
 $("ownFile").onchange = act(async e => { const f = e.target.files[0]; if (!f) return; e.target.value = "";
   $("ownInfo").textContent = tx("Wird übernommen");
   try { await sendFile(`projects/${current}/voice?` + new URLSearchParams({name:f.name}), f); } finally { await refresh(); } });
+$("oLang").onchange = () => { $("langGo").disabled = $("oLang").value === project.options.lang; };
+$("langGo").onclick = act(async () => { await flush();
+  await api(`projects/${current}/language`, "POST", {lang:$("oLang").value});
+  await refresh(); });
 $("dub").onclick = act(async () => { await flush();
   await api(`projects/${current}/start`, "POST", {what:"dub", options:{voice:$("oVoice").value, slow:$("oSlow").checked}});
   await refresh(); });

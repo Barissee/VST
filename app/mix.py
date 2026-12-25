@@ -1,4 +1,4 @@
-"""Schritt 5: tuerkische Saetze an die richtige Stelle setzen und ins Video mischen."""
+"""Schritt 5: uebersetzte Saetze an die richtige Stelle setzen und ins Video mischen."""
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from common import FFMPEG, StepError, make_srt, run_ff
+from sprachen import SPRACHEN, files
 
 SR = 48000
 MAX_SPEED = 1.35        # darueber klingt es gehetzt
@@ -50,7 +51,7 @@ def _soft(x):
 
 def build(work: Path, original_wav: Path, segments, clips, total, vol_orig: float,
           vol_tr: float, on_progress, job=None):
-    """Schreibt work/tr.wav (Mischung) und work/stimme.wav (nur Tuerkisch).
+    """Schreibt work/tr.wav (Mischung) und work/stimme.wav (nur die neue Stimme).
     Lautstaerken von 0 bis 1. Gibt den Zeitplan zurueck."""
     durations = [wav_len(c) for c in clips]
     timing = plan(segments, durations, total)
@@ -107,7 +108,7 @@ def build(work: Path, original_wav: Path, segments, clips, total, vol_orig: floa
     return timing
 
 
-def mux(source: Path, tr_wav: Path, srt: Path, out: Path, on_progress, total, original=None,
+def mux(source: Path, tr_wav: Path, srt: Path, out: Path, lang, on_progress, total, original=None,
         job=None):
     """Bild unveraendert uebernehmen; nur wenn das nicht geht, neu kodieren."""
     def show(msg):
@@ -119,8 +120,8 @@ def mux(source: Path, tr_wav: Path, srt: Path, out: Path, on_progress, total, or
             "-map", "0:V:0", "-map", "1:a:0", "-map", "3:a:0" if original else "0:a:0",
             "-map", "2:s:0"]
     tail = ["-c:a", "aac", "-b:a", "192k", "-c:s", "mov_text",
-            "-metadata:s:a:0", "language=tur", "-metadata:s:a:1", "language=eng",
-            "-metadata:s:s:0", "language=tur",
+            "-metadata:s:a:0", f"language={SPRACHEN[lang].iso3}", "-metadata:s:a:1", "language=eng",
+            "-metadata:s:s:0", f"language={SPRACHEN[lang].iso3}",
             "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0",
             "-movflags", "+faststart", out]
     try:
@@ -130,13 +131,15 @@ def mux(source: Path, tr_wav: Path, srt: Path, out: Path, on_progress, total, or
                        "-pix_fmt", "yuv420p"] + tail, job, show("Video wird umgewandelt"))
 
 
-def preview_tracks(folder: Path, original_wav: Path, voice_wav: Path, new_original: bool,
-                   job=None):
+def preview_tracks(folder: Path, original_wav: Path, voice_wav: Path, lang,
+                   new_original: bool, job=None):
     """Getrennte Tonspuren, damit die Regler im Player sofort wirken.
     Gibt (neue Datei, Ziel) zurueck; getauscht wird erst, wenn alles fertig ist."""
-    todo = [(voice_wav, folder / "ton_tuerkisch.m4a")]
-    if new_original or not (folder / "ton_original.m4a").exists():
-        todo.append((original_wav, folder / "ton_original.m4a"))
+    names = files(lang)
+    voice, old = folder / names["ton_tr"][0], folder / names["ton_orig"][0]
+    todo = [(voice_wav, voice)]
+    if new_original or not old.exists():
+        todo.append((original_wav, old))
 
     def one(item):
         src, out = item
@@ -149,8 +152,8 @@ def preview_tracks(folder: Path, original_wav: Path, voice_wav: Path, new_origin
         return list(ex.map(one, todo))
 
 
-def write_texts(folder: Path, segments):
-    for key, name in (("en", "englisch"), ("tr", "tuerkisch")):
+def write_texts(folder: Path, segments, lang):
+    for key, name in (("en", "englisch"), ("tr", SPRACHEN[lang].slug)):
         if any((s.get(key) or "").strip() for s in segments):
             (folder / f"{name}.srt").write_text(make_srt(segments, key), encoding="utf-8")
             (folder / f"{name}.txt").write_text(
