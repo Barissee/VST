@@ -10,4 +10,4 @@ __pycache__/
 *.pyc
 .DS_Store
 testbericht.txt
-testvideo_tuerkisch.mp4
+testvideo_*.mp4

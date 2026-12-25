@@ -7,7 +7,7 @@ publishers to your Mac. Each one has its own license, and you accept it by using
 |---|---|---|
 | [Whisper large-v3 (MLX)](https://huggingface.co/mlx-community/whisper-large-v3-mlx) | speech recognition | MIT |
 | [TranslateGemma 12B](https://ollama.com/library/translategemma) | translation | [Gemma Terms of Use](https://ai.google.dev/gemma/terms) |
-| [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox) | Turkish voice | MIT |
+| [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox) | New voice | MIT |
 | [Ollama](https://github.com/ollama/ollama) | runs the translation model | MIT |
 | [FFmpeg](https://ffmpeg.org) ([build by Martin Riedl](https://ffmpeg.martin-riedl.de)) | video and audio | GPL |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | YouTube links | Unlicense |

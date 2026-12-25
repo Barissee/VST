@@ -5,15 +5,28 @@ Starten:   Programm "VST" in deinem Ordner Programme doppelklicken
 Beenden:   rotes Kreuz oben links am Fenster
 
 So geht es
-1. YouTube-Link einfügen und "Video holen" klicken, oder ein englisches
-   Video vom Mac in das Fenster ziehen.
+1. Unter "Übersetzen in" die Sprache wählen. Dann YouTube-Link einfügen und
+   "Video holen" klicken, oder ein englisches Video vom Mac in das Fenster
+   ziehen.
 2. Warten, bis Text und Übersetzung fertig sind.
-3. Türkischen Text prüfen und ändern, wenn etwas nicht passt.
-4. "Türkische Stimme erzeugen" klicken.
+3. Übersetzung prüfen und ändern, wenn etwas nicht passt.
+4. "Stimme erzeugen" klicken.
 5. Fertiges Video ansehen oder herunterladen.
 
 Wenn du später nur einzelne Sätze änderst und neu vertonst, werden nur diese
 Sätze neu gesprochen. Das geht deutlich schneller.
+
+Sprachen
+- Das Video muss englisch sein. Übersetzen geht in 21 Sprachen: Arabisch,
+  Chinesisch, Dänisch, Deutsch, Finnisch, Französisch, Griechisch, Hindi,
+  Italienisch, Japanisch, Koreanisch, Malaiisch, Niederländisch, Norwegisch,
+  Polnisch, Portugiesisch, Russisch, Schwedisch, Spanisch, Suaheli und Türkisch.
+- Alle Sprachen benutzen dieselben Modelle. Für eine neue Sprache muss nichts
+  geladen werden.
+- Ein Video in noch einer Sprache: beim Projekt unter "Andere Sprache" wählen
+  und "Sprache wechseln" klicken. Die anderen Sprachen bleiben gespeichert,
+  man kann jederzeit zurückwechseln.
+- Türkisch wurde am besten getestet. Bei anderen Sprachen den Text prüfen.
 
 Stimme
 - Stimme aus dem Video: macht die Stimme aus dem Video nach. Bei mehreren
@@ -23,14 +36,14 @@ Stimme
   Bitte nur Stimmen benutzen, für die du die Erlaubnis hast.
 
 Lautstärke
-- Unter dem fertigen Video gibt es zwei Regler: "Türkische Stimme" und
+- Unter dem fertigen Video gibt es zwei Regler: "Neue Stimme" und
   "Originalton". Beide gehen von Aus bis 100 %.
 - Du hörst die Änderung sofort. Mit "Lautstärke ins Video übernehmen" wird sie
   gespeichert, das dauert nur Sekunden.
 - Zum Originalton gehören auch Musik und Geräusche.
 
 Bild verlangsamen
-- Haken "Bild an schnellen Stellen verlangsamen": Wo die türkische Stimme mehr
+- Haken "Bild an schnellen Stellen verlangsamen": Wo die neue Stimme mehr
   Zeit braucht, läuft das Bild etwas langsamer. Die Stimme klingt ruhiger und
   bleibt beim Bild. Das Video wird dadurch länger.
 - Geht auch nachträglich: Haken unter "Noch einmal vertonen" setzen und
@@ -43,12 +56,12 @@ Gut zu wissen
   Download-Version und versucht es noch einmal.
 - Den Mac am Strom lassen und nicht zuklappen, solange ein Video läuft.
 - Beim Arbeiten große Programme schließen, der Speicher (16 GB) wird gebraucht.
-- Am längsten dauert die türkische Stimme.
+- Am längsten dauert das Sprechen.
 - Die App zeigt an, wann das Video ungefähr fertig ist. Am Anfang ist das grob.
 - Die Videos liegen im Ordner "projekte". Die App legt eine Kopie an,
   dein Originalvideo wird nicht verändert.
 - Ordner nicht verschieben, sonst startet die App nicht mehr.
-- Im fertigen Video sind zwei Tonspuren (Türkisch, Original) und türkische
+- Im fertigen Video sind zwei Tonspuren (neue Stimme, Original) und
   Untertitel. In VLC kann man sie umschalten.
 
 Wenn etwas nicht geht

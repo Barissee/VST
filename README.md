@@ -2,8 +2,9 @@
 
 # VST – Video Speech Translator
 
-**Watch English videos in Turkish.** VST is a Mac app that listens to an English video, translates it
-and speaks it in Turkish. Everything is processed on your own Mac: no subscription, no cloud.
+**Watch English videos in Turkish, German, Spanish and 18 other languages.** VST is a Mac app that
+listens to an English video, translates it and speaks the translation. Everything is processed on your
+own Mac: no subscription, no cloud.
 
 [Türkçe](README.tr.md)
 
@@ -12,13 +13,28 @@ and speaks it in Turkish. Everything is processed on your own Mac: no subscripti
 ## What it does
 
 - Takes a YouTube link or a video file from your Mac
-- Recognizes the speech, translates it and creates a Turkish voice
+- Recognizes the speech, translates it and creates a new voice
 - Lets you check and correct the translation before the voice is made
 - Uses a voice similar to the original, a standard voice or your own sample
-- Can slow down the picture where the Turkish sentence needs more time
-- Saves the video with both sound tracks and Turkish subtitles
+- Can slow down the picture where the translated sentence needs more time
+- Saves the video with both sound tracks and translated subtitles
+- Keeps several languages per video, so you can switch between them
 - Shows progress, remaining time and what each CPU core is doing
 - Interface in Turkish, English and German
+
+## Languages
+
+The video has to be in English. VST translates into Arabic, Chinese, Danish, Dutch, Finnish, French,
+German, Greek, Hindi, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Russian,
+Spanish, Swahili, Swedish and Turkish. All languages use the same models, so there is nothing extra to
+download.
+
+Choose the language under **Translate into** before you add a video. To get the same video in one more
+language, open it and use **Another language**.
+
+Turkish is the best tested language. The others were only checked with one short text each: a speech
+recognizer understood the generated voice in all of them. Please review the translation before you share a
+video.
 
 ## What you need
 
@@ -64,7 +80,8 @@ To check that everything works:
 |---|---|---|
 | Speech recognition | Whisper large-v3 (MLX) | `app/asr.py` |
 | Translation | TranslateGemma 12B (Ollama) | `app/translate.py` |
-| Turkish voice | Chatterbox Multilingual | `app/tts.py`, `app/voice.py` |
+| New voice | Chatterbox Multilingual | `app/tts.py`, `app/voice.py` |
+| Languages | | `app/sprachen.py` |
 | Picture and sound | FFmpeg | `app/strecken.py`, `app/mix.py` |
 | Server and interface | FastAPI, one HTML page | `app/server.py`, `app/index.html` |
 | Mac window | Swift, WebKit | `mac/VST.swift` |
