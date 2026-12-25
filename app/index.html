@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VST – Video Speech Translator</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22100 100 824 824%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%231fa595%22/%3E%3Cstop offset=%221%22 stop-color=%22%23075049%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x=%22100%22 y=%22100%22 width=%22824%22 height=%22824%22 rx=%22186%22 fill=%22url%28%23g%29%22/%3E%3Cpath d=%22M312 278H712A92 92 0 0 1 804 370V586A92 92 0 0 1 712 678H480L352 794V678H312A92 92 0 0 1 220 586V370A92 92 0 0 1 312 278Z%22 fill=%22%23ffffff%22/%3E%3Cpath d=%22M326 388V568L478 478Z%22 fill=%22%230b6e66%22 stroke=%22%230b6e66%22 stroke-width=%2228%22 stroke-linejoin=%22round%22/%3E%3Cg stroke=%22%230b6e66%22 stroke-width=%2240%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M560 436V520%22/%3E%3Cpath d=%22M636 386V570%22/%3E%3Cpath d=%22M712 436V520%22/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  --bg:#f5f5f2; --panel:#ffffff; --line:#dcdcd5; --text:#1d1f1e; --mute:#666b68;
+  --acc:#0b6e66; --acc-text:#ffffff; --bad:#b3261e; --warn:#8a5a00; --soft:#e6f0ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#161817; --panel:#1f2221; --line:#353a38; --text:#eceeec; --mute:#a0a7a3;
+          --acc:#4fb8ac; --acc-text:#0c1f1c; --bad:#ff8a80; --warn:#e5b454; --soft:#243330; }
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Segoe UI",system-ui,sans-serif }
+.layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:100vh }
+aside { border-right:1px solid var(--line); padding:18px 14px; display:flex; flex-direction:column; gap:12px;
+        position:sticky; top:0; height:100vh }
+h1 { font-size:22px; margin:0 6px; line-height:1.25 } h1 small { display:block; font-size:13px; font-weight:400; color:var(--mute) } h2 { font-size:22px; margin:0; overflow-wrap:anywhere }
+h3 { font-size:15px; margin:0 0 10px }
+main { padding:26px 32px 60px; max-width:1080px; width:100% }
+button,.btn { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text);
+  border-radius:8px; padding:8px 14px; cursor:pointer; text-decoration:none; display:inline-block }
+button:hover,.btn:hover { border-color:var(--acc) }
+button.main { background:var(--acc); border-color:var(--acc); color:var(--acc-text); font-weight:600 }
+button.quiet { border-color:transparent; background:none; color:var(--mute) }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:2px solid var(--acc); outline-offset:2px }
+#list { flex:1; overflow:auto; display:flex; flex-direction:column; gap:4px }
+.item { text-align:left; border-color:transparent; background:none; width:100% }
+.item[aria-current=true] { background:var(--soft) }
+.item b { display:block; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.item small,.mute { color:var(--mute) }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-top:18px }
+#drop { border:2px dashed var(--line); border-radius:12px; padding:46px 20px; text-align:center; margin-top:18px; background:var(--panel) }
+#drop.over { border-color:var(--acc); background:var(--soft) }
+.opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px }
+label { display:block } label span { display:block; margin-bottom:4px; font-weight:600 }
+select { font:inherit; width:100%; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text) }
+.check { display:flex; gap:8px; align-items:center; margin-top:14px }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+.head { display:flex; gap:12px; justify-content:space-between; align-items:flex-start }
+.bar { position:relative; height:12px; border-radius:6px; background:var(--line); overflow:hidden }
+.bar i { position:absolute; inset:0 auto 0 0; width:0; border-radius:inherit; overflow:hidden;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--acc) 72%, #003b36), var(--acc)); transition:width 1.6s linear }
+.bar i::after { content:""; position:absolute; inset:0; transform:translateX(-100%); animation:glanz 2.2s ease-in-out infinite;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.42), transparent) }
+.bar.wait i { width:32% !important; transition:none; animation:pendeln 1.5s ease-in-out infinite alternate }
+.bar.full i { transition-duration:.5s } .bar.full i::after { animation:none }
+.bar.mini { display:block; height:4px; margin-top:6px }
+@keyframes glanz { 60%, 100% { transform:translateX(100%) } }
+@keyframes pendeln { from { left:0 } to { left:68% } }
+@keyframes drehen { to { transform:rotate(1turn) } }
+@keyframes auf { from { opacity:0; transform:scale(.4) } }
+#sys { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:4px 0 18px }
+.tile { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0 }
+.tile h4 { margin:0; font-size:13px; font-weight:400; color:var(--mute) }
+.tile b { display:block; font-size:22px; line-height:1.3; font-weight:600 }
+.tile small { display:block; font-size:12px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tile small.warn { color:var(--warn) }
+.plot { position:relative; height:34px; margin:6px 0 4px; border-bottom:1px solid var(--line) }
+.plot svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible }
+.plot path { fill:var(--acc); fill-opacity:.12 }
+.plot polyline { fill:none; stroke:var(--acc); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke }
+.plot i { position:absolute; width:8px; height:8px; margin:-4px; border-radius:50%; background:var(--acc); box-shadow:0 0 0 2px var(--panel) }
+.meter { height:6px; border-radius:4px; background:var(--soft); overflow:hidden; margin:28px 0 5px }
+.meter i { display:block; height:100%; background:var(--acc); border-radius:0 4px 4px 0 }
+#chip { border:1px solid var(--line); border-radius:14px; padding:14px 16px 12px; margin:0 0 12px; background:var(--bg) }
+#chip header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 14px; margin-bottom:12px } #chip header span { color:var(--mute); font-size:13px }
+#cUnits { display:flex; flex-wrap:wrap; gap:10px }
+.unit { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:10px; padding:9px 10px 11px; background:var(--panel); min-width:0; transition:border-color .6s }
+.unit.an { border-color:var(--acc) }
+.unit h4 { display:flex; justify-content:space-between; gap:8px; margin:0 0 7px; font-size:13px; font-weight:400; color:var(--mute); white-space:nowrap } .unit h4 b { color:var(--text) }
+.unit p { margin:7px 0 0; font-size:12px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.unit.flach { flex:1 0 100% !important; display:flex; justify-content:space-between; padding:7px 10px 9px } .flach h4, .flach p { margin:0 } .flach .cores { display:none }
+.cores { display:grid; gap:5px }
+.core { position:relative; height:32px; border-radius:6px; border:1px solid var(--line); display:grid; place-items:center; font-size:11px; font-variant-numeric:tabular-nums; overflow:hidden }
+.core::before { content:""; position:absolute; inset:0; background:var(--acc); opacity:var(--l,0); transition:opacity 1.2s ease-out }
+.core span { position:relative }
+/* Nur arbeitende Teile bewegen sich, in groben Schritten: das spart Rechenzeit */
+.unit.an::after { content:""; position:absolute; left:0; bottom:0; width:34%; height:3px; border-radius:2px; background:var(--acc); animation:strom 2.4s steps(36) infinite }
+@keyframes strom { from { transform:translateX(-100%) } to { transform:translateX(300%) } }
+.ruht .unit::after { animation-play-state:paused }
+@media (prefers-reduced-motion: reduce) { .unit.an::after { animation:none; width:100% } .core::before { transition:none } }
+.runTop { display:flex; gap:18px; align-items:center; margin-bottom:14px } .runTop p { margin:0 }
+#pPct { font-size:38px; line-height:1; font-weight:700; color:var(--acc); font-variant-numeric:tabular-nums; min-width:96px }
+#pMsg { color:var(--mute) }
+#pSteps { list-style:none; display:flex; flex-wrap:wrap; gap:8px 20px; margin:16px 0; padding:0; color:var(--mute); font-size:14px }
+#pSteps li { display:flex; align-items:center; gap:7px }
+#pSteps li::before { content:""; width:16px; height:16px; border-radius:50%; border:2px solid var(--line); flex:none;
+  display:grid; place-items:center; font-size:11px; font-weight:700; line-height:1 }
+#pSteps .laeuft { color:var(--text); font-weight:600 }
+#pSteps .laeuft::before { border-top-color:var(--acc); animation:drehen .9s linear infinite }
+#pSteps .fertig::before { content:"✓"; border-color:var(--acc); background:var(--acc); color:var(--acc-text); animation:auf .35s ease-out }
+#pSteps span { font-variant-numeric:tabular-nums; font-weight:400 }
+@media (prefers-reduced-motion: reduce) { .bar i, .bar i::after, #pSteps li::before { animation:none !important } .bar i { transition:none } }
+.linkrow { display:flex; gap:10px } .linkrow button { white-space:nowrap }
+input[type=text] { font:inherit; flex:1; min-width:0; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text) }
+#linkErr { margin:10px 0 0 }
+.vol { display:grid; grid-template-columns:140px minmax(0,1fr) 48px 116px; gap:12px; align-items:center; margin:12px 0 }
+.vol label { font-weight:600 } .vol output { text-align:right; font-variant-numeric:tabular-nums }
+input[type=range] { width:100%; accent-color:var(--acc) }
+video.split::-webkit-media-controls-mute-button, video.split::-webkit-media-controls-volume-slider { display:none }
+#pRun .eta { font-size:18px; font-weight:600; font-variant-numeric:tabular-nums }
+video { width:100%; max-height:56vh; background:#000; border-radius:8px; display:block }
+.err { color:var(--bad) } .warn { color:var(--warn) }
+.seg { display:grid; grid-template-columns:86px minmax(0,1fr) minmax(0,1.15fr); gap:14px; padding:12px 0; border-top:1px solid var(--line) }
+.seg .time { font-variant-numeric:tabular-nums; padding:4px 6px; align-self:start; font-size:13px }
+.seg p { margin:0; padding-top:4px }
+textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9px; border-radius:8px;
+  border:1px solid var(--line); background:var(--bg); color:var(--text) }
+#toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg);
+  padding:10px 18px; border-radius:8px; max-width:80vw }
+@media (max-width:760px) {
+  .vol { grid-template-columns:1fr 48px 116px } .vol label { grid-column:1/-1 }
+  .layout { grid-template-columns:1fr } aside { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line) }
+  #list { max-height:180px } main { padding:20px 16px 50px } .seg { grid-template-columns:1fr; gap:6px }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <h1>VST<small>Video Speech Translator</small></h1>
+    <button class="main" id="new">Neues Video</button>
+    <div id="list"></div>
+    <label for="lang"><span>Sprache</span></label>
+    <select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="en">English</option></select>
+  </aside>
+  <main>
+    <section id="viewNew">
+      <h2>Neues Video</h2>
+      <form class="panel" id="linkForm">
+        <label for="link"><span>YouTube-Link</span></label>
+        <div class="linkrow"><input type="text" inputmode="url" id="link" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+          <button class="main" id="linkGo">Video holen</button></div>
+        <p class="err" id="linkErr" role="alert" hidden></p>
+      </form>
+      <div id="drop">
+        <p>Oder ein englisches Video vom Mac hierher ziehen</p>
+        <button id="pick">Datei auswählen</button>
+        <input type="file" id="file" accept="video/*,.mkv,.ts,.flv" hidden>
+      </div>
+      <div class="panel" id="up" hidden><p id="upMsg"></p><div class="bar" id="upBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+      <div class="panel">
+        <div class="opts">
+          <label><span>Stimme</span><select id="nVoice">
+            <option value="original">Stimme aus dem Video nachmachen</option>
+            <option value="standard">Standardstimme</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="nSlow"> Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.</label>
+        <label class="check"><input type="checkbox" id="nAuto"> Ohne Pause durchlaufen (Übersetzung nicht vorher prüfen)</label>
+      </div>
+    </section>
+
+    <section id="viewProject" hidden>
+      <div class="head"><h2 id="pName"></h2>
+        <div class="row"><button id="folder">Ordner öffnen</button><button class="quiet" id="del">Löschen</button></div></div>
+      <p class="mute" id="pInfo"></p>
+      <div class="panel" id="pRun" hidden>
+        <div class="runTop"><div id="pPct"></div><div><p class="eta" id="pEta"></p><p id="pMsg" role="status"></p></div></div>
+        <div class="bar" id="pBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <ol id="pSteps"></ol>
+        <div id="chip" role="group" hidden><header><b></b><span></span></header><div id="cUnits"></div></div>
+        <div id="sys" role="group" hidden></div>
+        <p><button id="cancel">Abbrechen</button></p>
+      </div>
+      <div class="panel" id="pErr" hidden><p class="err" id="pErrMsg"></p><button id="retry">Weitermachen</button></div>
+      <div class="panel" id="pVideo">
+        <video id="player" controls preload="metadata"></video>
+        <div id="volume" hidden>
+          <div class="vol"><label for="vTr">Türkische Stimme</label>
+            <input type="range" id="vTr" min="0" max="100" step="5"><output id="vTrOut" for="vTr"></output>
+            <button id="vTrMute"></button></div>
+          <div class="vol"><label for="vOrig">Originalton</label>
+            <input type="range" id="vOrig" min="0" max="100" step="5"><output id="vOrigOut" for="vOrig"></output>
+            <button id="vOrigMute"></button></div>
+          <div class="row"><button class="main" id="vSave">Lautstärke ins Video übernehmen</button>
+            <span class="mute" id="vInfo"></span></div>
+        </div>
+        <p class="warn" id="vOld" hidden>Dieses Video wurde mit der alten Version gemacht. <button id="vMake">Lautstärke-Regler freischalten</button></p>
+        <div class="row" style="margin-top:14px" id="downloads"></div>
+      </div>
+      <div class="panel" id="pDub" hidden>
+        <h3 id="dubTitle"></h3>
+        <div class="opts">
+          <label><span>Stimme</span><select id="oVoice">
+            <option value="original">Stimme aus dem Video nachmachen</option>
+            <option value="standard">Standardstimme</option>
+            <option value="eigene">Eigene Stimmprobe</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="oSlow"> Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.</label>
+        <p id="ownRow" hidden><button id="ownPick">Stimmprobe auswählen</button> <span class="mute" id="ownInfo"></span>
+          <input type="file" id="ownFile" accept="audio/*,video/*" hidden></p>
+        <p><button class="main" id="dub"></button></p>
+      </div>
+      <div class="panel" id="pSegs" hidden>
+        <h3>Text</h3>
+        <p class="mute">Klick auf die Zeit spielt die Stelle ab. Änderungen am türkischen Text werden automatisch gespeichert.</p>
+        <div id="segs"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" role="alert" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+let current = null, project = null, segKey = "", videoKey = "", downloadKey = "", dirty = {}, saveTimer = null, uploading = false;
+
+const STATUS = {neu:"Neu", wartet:"Wartet", laeuft:"Läuft", pruefen:"Übersetzung prüfen", fertig:"Fertig",
+                fehler:"Fehler", abgebrochen:"Abgebrochen"};
+const busy = p => p.status === "wartet" || p.status === "laeuft";
+const clock = t => { t = Math.floor(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = String(t%60).padStart(2,"0");
+  return h ? `${h}:${String(m).padStart(2,"0")}:${s}` : `${m}:${s}`; };
+
+// Balken: 0 bis 1, oder null, solange noch nichts bekannt ist
+function setBar(el, v) {
+  el.classList.toggle("wait", v === null); el.classList.toggle("full", v === 1);
+  el.firstElementChild.style.width = (v || 0) * 100 + "%";
+  if (v === null) el.removeAttribute("aria-valuenow"); else el.setAttribute("aria-valuenow", Math.round(v * 100));
+}
+
+// Neue Schaetzungen weich uebernehmen, damit die Zeit ruhig herunterzaehlt und nicht springt
+const shownEta = {};
+function smoothEta(p) {
+  const now = Date.now() / 1000, old = shownEta[p.id], left = p.eta - now;
+  if (!old || Math.abs(p.eta - old.eta) > Math.max(left * 0.3, 20)) return (shownEta[p.id] = {eta:p.eta, at:now}).eta;
+  old.eta += (p.eta - old.eta) * (1 - Math.exp((old.at - now) / 6)); old.at = now;
+  return old.eta;
+}
+function etaText(p, long) {
+  if (p.status !== "laeuft") { delete shownEta[p.id]; return ""; }
+  if (!p.eta) return long ? tx("Zeit wird berechnet …") : "";
+  const eta = smoothEta(p), sec = eta - Date.now() / 1000;
+  const r = sec < 60 ? Math.ceil(sec / 5) * 5 : sec < 600 ? Math.round(sec / 10) * 10 : Math.round(sec / 60) * 60;
+  const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60), s = r % 60;
+  const left = sec < 5 ? tx("gleich fertig") : h ? tx("noch etwa {h} Std. {m} Min.", {h, m}) : !m ? tx("noch etwa {s} Sek.", {s})
+    : s ? tx("noch etwa {m} Min. {s} Sek.", {m, s}) : tx("noch etwa {m} Min.", {m});
+  if (!long) return left;
+  const at = new Date(eta * 1000).toLocaleTimeString(SPRACHEN[lang], {hour:"2-digit", minute:"2-digit"});
+  const what = p.step === "text" && !p.options.auto ? "Text fertig gegen {at} Uhr" : "Video fertig gegen {at} Uhr";
+  return left[0].toLocaleUpperCase(SPRACHEN[lang]) + left.slice(1) + (sec < 60 ? "" : " · " + tx(what, {at}));
+}
+
+const PHASEN = {load:"Herunterladen", asr:"Sprache erkennen", tr:"Übersetzen", tts:"Vertonen", bild:"Bild anpassen", mix:"Fertigstellen"};
+let phaseKey = "", phases = [], wasBusy = null, doneUntil = 0;
+function drawRun(p) {
+  if (busy(p)) { if (wasBusy !== p.id) { wasBusy = p.id; readSys(); } }
+  else if (wasBusy === p.id) { wasBusy = null;      // kurz zeigen, dass alles geschafft ist
+    if (p.status === "fertig" || p.status === "pruefen") { doneUntil = Date.now() + 2500; setTimeout(act(refresh), 2600); } }
+  const done = !busy(p) && Date.now() < doneUntil;
+  $("pRun").hidden = !busy(p) && !done; $("cancel").parentElement.hidden = done;
+  if ($("pRun").hidden) return;
+  const known = done || p.progress > 0;
+  setBar($("pBar"), done ? 1 : known ? p.progress : null);
+  $("pPct").textContent = known ? pct(done ? 100 : Math.floor(p.progress * 100)) : "…";
+  $("pMsg").textContent = done || p.status === "wartet" ? "" : tx(p.msg);
+  $("pEta").textContent = done || p.status === "wartet" ? tx(STATUS[p.status]) : etaText(p, true);
+  phases = done ? phases.map(f => ({...f, state:"fertig"})) : p.phases || [];
+  const key = lang + p.id + phases.map(f => f.key + f.state);
+  if (key !== phaseKey) { phaseKey = key;
+    $("pSteps").replaceChildren(...phases.map(f => { const li = document.createElement("li"); li.className = f.state;
+      li.append(tx(PHASEN[f.key]) + " ", document.createElement("span")); return li; })); }
+  phases.forEach((f, i) => $("pSteps").children[i].lastChild.textContent = f.state === "laeuft" && f.part >= 0.01 ? pct(Math.floor(f.part * 100)) : "");
+}
+// Zwischen zwei Abfragen zaehlt die Zeit jede Sekunde weiter
+setInterval(() => { if (project && project.status === "laeuft") $("pEta").textContent = etaText(project, true); }, 1000);
+
+// ---- Auslastung des Mac, solange ein Video verarbeitet wird
+const SYS_N = 60, SYS_SEC = 2, sysLog = [];      // 60 Messungen alle 2 Sekunden = 2 Minuten
+const GB = n => (n / 2 ** 30).toLocaleString(SPRACHEN[lang], {maximumFractionDigits:n < 100 * 2 ** 30 ? 1 : 0});
+const TILES = [
+  {name:"Prozessor (CPU)", part:d => d.cpu, value:d => pct(d.cpu)},
+  {name:"Grafik (GPU)", part:d => d.gpu, value:d => pct(d.gpu)},
+  {name:"Arbeitsspeicher", part:d => d.ram_used && 100 * d.ram_used / d.ram_total, value:d => GB(d.ram_used) + " GB",
+   note:d => d.ram_tight ? "⚠ " + tx("Speicher ist knapp") : tx("von {n} GB", {n:GB(d.ram_total)}), warn:d => d.ram_tight},
+  {name:"Festplatte", meter:true, part:d => 100 * (1 - d.disk_free / d.disk_total), value:d => GB(d.disk_free) + " GB",
+   note:d => d.disk_free < 10 * 2 ** 30 ? "⚠ " + tx("Festplatte fast voll") : tx("frei von {n} GB", {n:GB(d.disk_total)}),
+   warn:d => d.disk_free < 10 * 2 ** 30}];
+for (const t of TILES) {
+  const el = t.el = document.createElement("div"); el.className = "tile"; t.hover = null;
+  el.innerHTML = "<h4></h4><b></b>" + (t.meter ? '<div class="meter"><i></i></div>' :
+    '<div class="plot" role="img"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path/><polyline/></svg><i></i></div>') + "<small></small>";
+  if (!t.meter) {
+    const plot = el.querySelector(".plot");
+    el.onpointermove = e => { const r = plot.getBoundingClientRect();
+      t.hover = Math.round(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (SYS_N - 1)); drawSys(); };
+    el.onpointerleave = () => { t.hover = null; drawSys(); };
+  }
+  $("sys").append(el);
+}
+function drawSys() {
+  const now = sysLog.at(-1); $("sys").hidden = !now;
+  if (!now) return;
+  $("sys").setAttribute("aria-label", tx("Auslastung des Mac"));
+  const gap = SYS_N - sysLog.length, x = i => 100 * (i + gap) / (SYS_N - 1);     // neueste Messung steht rechts
+  for (const t of TILES) {
+    const el = t.el; el.hidden = t.part(now) == null;
+    if (el.hidden) continue;
+    const [h, b, box, small] = el.children;
+    h.textContent = tx(t.name); b.textContent = t.value(now);
+    small.textContent = t.note ? t.note(now) : tx("letzte 2 Minuten"); small.className = t.warn && t.warn(now) ? "warn" : "";
+    if (t.meter) { box.firstChild.style.width = t.part(now) + "%"; continue; }
+    const pts = sysLog.map((d, i) => [x(i), 100 - (t.part(d) ?? 0)]), line = pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ");
+    box.querySelector("polyline").setAttribute("points", line);
+    box.querySelector("path").setAttribute("d", `M${pts[0][0]},100L${line.replaceAll(" ", "L")}L100,100Z`);
+    box.setAttribute("aria-label", `${tx(t.name)}: ${t.value(now)}`);
+    const i = t.hover === null ? sysLog.length - 1 : Math.min(Math.max(t.hover - gap, 0), sysLog.length - 1), dot = box.lastChild;
+    dot.style.left = pts[i][0] + "%"; dot.style.top = pts[i][1] + "%";
+    if (t.hover !== null) small.textContent = tx("vor {s} Sek.: {v}", {s:(sysLog.length - 1 - i) * SYS_SEC, v:t.value(sysLog[i])});
+  }
+}
+// Bild vom Chip: jeder CPU-Kern einzeln. Fuer die GPU nennt macOS nur die Auslastung insgesamt.
+const KERNE = {Super:"Super-Kerne", Performance:"Leistungskerne", Efficiency:"Effizienzkerne", "":"CPU-Kerne"};
+const ARBEIT = {load:["cpu"], asr:["gpu"], tr:["gpu"], tts:["gpu"], bild:["cpu","media"], mix:["cpu"]};     // welcher Teil rechnet woran
+let chipKey = "";
+function drawChip(d) {
+  const c = d.chip; $("chip").hidden = !c || !d.cores;
+  if ($("chip").hidden) return;
+  const units = c.groups.map(g => ({part:"cpu", name:KERNE[g.kind] || g.kind, load:d.cores.slice(g.first, g.first + g.count)}));
+  if (c.gpu_cores && d.gpu != null) units.push({part:"gpu", name:"GPU-Kerne", all:d.gpu, load:Array(c.gpu_cores).fill(d.gpu)});
+  units.push({part:"media", name:"Video-Einheit", load:[]});
+  const key = lang + JSON.stringify([c, d.cores.length]);
+  if (key !== chipKey) { chipKey = key;
+    $("chip").setAttribute("aria-label", tx("Was der Chip gerade macht"));
+    const [name, mac] = $("chip").firstChild.children; name.textContent = c.name; mac.textContent = c.mac;
+    $("cUnits").replaceChildren(...units.map(u => { const el = document.createElement("div"), n = u.load.length, cols = n > 4 ? Math.ceil(n / 2) : Math.max(Math.ceil(n / 2), 1);
+      el.className = n ? "unit" : "unit flach"; el.style.flex = `${cols} 1 ${Math.max(cols * 41 + 20, 140)}px`;
+      el.innerHTML = "<h4><span></span><b></b></h4><div class='cores'></div><p></p>";
+      el.querySelector("span").textContent = tx(u.name); el.children[1].style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+      el.children[1].append(...u.load.map(() => { const k = document.createElement("div"); k.className = "core"; k.append(document.createElement("span")); return k; }));
+      return el; })); }
+  const phase = (phases.find(f => f.state === "laeuft") || {}).key;
+  units.forEach((u, i) => { const el = $("cUnits").children[i], mean = u.load.reduce((a, b) => a + b, 0) / (u.load.length || 1);
+    const works = (ARBEIT[phase] || []).includes(u.part) && (u.part === "media" || mean >= 5);
+    el.classList.toggle("an", works);
+    el.querySelector("b").textContent = u.load.length ? pct(Math.round(mean)) : "";
+    el.children[2].textContent = works ? tx(PHASEN[phase]) : u.part !== "media" && mean >= 10 ? tx("Nebenarbeiten") : tx("wartet");
+    u.load.forEach((v, j) => { const k = el.children[1].children[j]; k.style.setProperty("--l", (v / 100 * .6).toFixed(2));
+      k.firstChild.textContent = u.all === undefined ? v : ""; k.title = u.all === undefined ? `${tx("Kern {n}", {n:j + 1})}: ${pct(v)}` : tx("Alle GPU-Kerne zusammen: {v}", {v:pct(v)}); });
+  });
+}
+const rest = () => $("chip").classList.toggle("ruht", document.hidden);
+document.addEventListener("visibilitychange", () => { rest(); readSys(); });
+let sysBusy = false;
+async function readSys() {
+  if (sysBusy || document.hidden || !project || !busy(project)) return;      // verdecktes Fenster misst nicht
+  sysBusy = true;
+  try { const d = await api("system");
+    if (sysLog.length && Date.now() - sysLog.at(-1).at > 10000) sysLog.length = 0;     // nach einer Pause neu beginnen
+    sysLog.push({...d, at:Date.now()}); if (sysLog.length > SYS_N) sysLog.shift(); drawSys(); drawChip(d);
+  } catch {} finally { sysBusy = false; }
+}
+setInterval(readSys, SYS_SEC * 1000);
+
+// ---- Einstellungen fuer neue Videos merken
+const NEU = {nVoice:"voice", nSlow:"slow", nAuto:"auto"};
+const remember = o => api("settings", "PUT", o).catch(() => {});
+for (const [id, key] of Object.entries(NEU))
+  $(id).addEventListener("change", () => remember({[key]:id === "nVoice" ? $(id).value : $(id).checked}));
+api("settings").then(o => { $("nVoice").value = o.voice; $("nSlow").checked = o.slow; $("nAuto").checked = o.auto; }).catch(() => {});
+
+function toast(msg) { $("toast").textContent = tx(msg); $("toast").hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").hidden = true, 6000); }
+
+async function api(path, method = "GET", body) {
+  const opt = {method, headers:{"X-VideoTR":"1"}};
+  if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  let r;
+  try { r = await fetch("/api/" + path, opt); } catch { throw new Error("Die App läuft nicht mehr. Bitte neu starten."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Das hat nicht geklappt.");
+  return d;
+}
+const act = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
+
+// ---- Sprache der Oberflaeche. Schluessel ist der deutsche Text, auch fuer Meldungen vom Server:
+// Neue deutsche Texte hier mit [Türkisch, Englisch] eintragen, sonst erscheinen sie auf Deutsch.
+const TEXTE = {
+"Neues Video":["Yeni video","New video"],
+"Sprache":["Dil","Language"],
+"YouTube-Link":["YouTube bağlantısı","YouTube link"],
+"YouTube-Video":["YouTube videosu","YouTube video"],
+"Video holen":["Videoyu getir","Get video"],
+"Oder ein englisches Video vom Mac hierher ziehen":["Veya Mac'inden İngilizce bir videoyu buraya sürükle","Or drag an English video from your Mac here"],
+"Datei auswählen":["Dosya seç","Choose file"],
+"Stimme":["Ses","Voice"],
+"Text":["Metin","Text"],
+"Stimme aus dem Video nachmachen":["Videodaki sesi taklit et","Imitate the voice from the video"],
+"Standardstimme":["Standart ses","Standard voice"],
+"Eigene Stimmprobe":["Kendi ses örneğin","Your own voice sample"],
+"Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.":["Hızlı yerlerde görüntüyü yavaşlat. Ses daha sakin ve daha uyumlu olur, video uzar.","Slow the picture down in fast passages. The voice sounds calmer and fits better, but the video gets longer."],
+"Ohne Pause durchlaufen (Übersetzung nicht vorher prüfen)":["Durmadan devam et (çeviriyi önceden kontrol etme)","Run without stopping (don't review the translation first)"],
+"Ordner öffnen":["Klasörü aç","Open folder"],
+"Löschen":["Sil","Delete"],
+"Abbrechen":["İptal et","Cancel"],
+"Weitermachen":["Devam et","Continue"],
+"Türkische Stimme":["Türkçe ses","Turkish voice"],
+"Originalton":["Orijinal ses","Original audio"],
+"Lautstärke ins Video übernehmen":["Ses düzeyini videoya uygula","Apply volume to the video"],
+"Dieses Video wurde mit der alten Version gemacht.":["Bu video eski sürümle yapıldı.","This video was made with the old version."],
+"Lautstärke-Regler freischalten":["Ses ayarlarını etkinleştir","Unlock volume sliders"],
+"Stimmprobe auswählen":["Ses örneği seç","Choose voice sample"],
+"Klick auf die Zeit spielt die Stelle ab. Änderungen am türkischen Text werden automatisch gespeichert.":["Zamana tıklayınca o bölüm oynatılır. Türkçe metindeki değişiklikler otomatik kaydedilir.","Click a time to play that part. Changes to the Turkish text are saved automatically."],
+"Neu":["Yeni","New"],
+"Wartet":["Bekliyor","Waiting"],
+"Läuft":["Çalışıyor","Running"],
+"Übersetzung prüfen":["Çeviriyi kontrol et","Review translation"],
+"Fertig":["Hazır","Done"],
+"Fehler":["Hata","Error"],
+"Abgebrochen":["İptal edildi","Cancelled"],
+"gleich fertig":["birazdan hazır","almost done"],
+"noch etwa {s} Sek.":["yaklaşık {s} sn. kaldı","about {s} sec left"],
+"noch etwa {m} Min. {s} Sek.":["yaklaşık {m} dk. {s} sn. kaldı","about {m} min {s} sec left"],
+"Zeit wird berechnet …":["Süre hesaplanıyor …","Calculating time …"],
+"Herunterladen":["İndirme","Download"],
+"Sprache erkennen":["Konuşmayı tanıma","Recognize speech"],
+"Übersetzen":["Çeviri","Translate"],
+"Vertonen":["Seslendirme","Voice-over"],
+"Bild anpassen":["Görüntüyü uyarlama","Adjust picture"],
+"Fertigstellen":["Tamamlama","Finish"],
+"noch etwa {h} Std. {m} Min.":["yaklaşık {h} sa. {m} dk. kaldı","about {h} h {m} min left"],
+"noch etwa {m} Min.":["yaklaşık {m} dk. kaldı","about {m} min left"],
+"Text fertig gegen {at} Uhr":["Metin saat {at} civarında hazır","Text ready around {at}"],
+"Video fertig gegen {at} Uhr":["Video saat {at} civarında hazır","Video ready around {at}"],
+"Die App läuft nicht mehr. Bitte neu starten.":["Uygulama artık çalışmıyor. Lütfen yeniden başlat.","The app is no longer running. Please restart it."],
+"Das hat nicht geklappt.":["Bu işe yaramadı.","That didn't work."],
+"Hochladen hat nicht geklappt.":["Yükleme başarısız oldu.","The upload failed."],
+"{name} wird übernommen":["{name} aktarılıyor","Importing {name}"],
+"Noch einmal vertonen":["Yeniden seslendir","Dub again"],
+"Übersetzung prüfen, dann vertonen":["Çeviriyi kontrol et, sonra seslendir","Review the translation, then dub"],
+"Neu vertonen":["Yeniden seslendir","Dub again"],
+"Türkische Stimme erzeugen":["Türkçe sesi oluştur","Create Turkish voice"],
+"Stimmprobe ist gespeichert.":["Ses örneği kaydedildi.","Voice sample is saved."],
+"Etwa 10 Sekunden, nur eine Person, ohne Musik.":["Yaklaşık 10 saniye, tek kişi, müziksiz.","About 10 seconds, one person only, no music."],
+"Türkisches Video":["Türkçe video","Turkish video"],
+"Nur türkische Stimme":["Sadece Türkçe ses","Turkish voice only"],
+"Untertitel türkisch":["Türkçe altyazı","Turkish subtitles"],
+"Text türkisch":["Türkçe metin","Turkish text"],
+"Untertitel englisch":["İngilizce altyazı","English subtitles"],
+"Text englisch":["İngilizce metin","English text"],
+"Türkischer Text ab {at}":["{at} itibarıyla Türkçe metin","Turkish text from {at}"],
+"Zu lang für diese Stelle, wird schnell gesprochen. Kürzerer Text klingt besser.":["Bu bölüm için çok uzun, hızlı okunuyor. Daha kısa metin daha iyi duyulur.","Too long for this part, so it is spoken fast. Shorter text sounds better."],
+"Aus":["Kapalı","Off"],
+"Ausschalten":["Kapat","Turn off"],
+"Einschalten":["Aç","Turn on"],
+"Das hörst du nur hier. Zum Speichern übernehmen.":["Bunu sadece burada duyarsın. Kaydetmek için uygula.","You only hear this here. Apply it to save."],
+"So ist das Video gespeichert.":["Video bu şekilde kayıtlı.","This is how the video is saved."],
+"„{name}“ mit allen Dateien endgültig löschen?":["“{name}” tüm dosyalarıyla birlikte kalıcı olarak silinsin mi?","Permanently delete “{name}” and all its files?"],
+"Wird übernommen":["Aktarılıyor","Importing"],
+"Was der Chip gerade macht":["Çip şu anda ne yapıyor","What the chip is doing now"],
+"Super-Kerne":["Süper çekirdekler","Super cores"],
+"Leistungskerne":["Performans çekirdekleri","Performance cores"],
+"Effizienzkerne":["Verimlilik çekirdekleri","Efficiency cores"],
+"CPU-Kerne":["CPU çekirdekleri","CPU cores"],
+"GPU-Kerne":["GPU çekirdekleri","GPU cores"],
+"Video-Einheit":["Video birimi","Media engine"],
+"Nebenarbeiten":["yan işler","background work"],
+"wartet":["bekliyor","idle"],
+"Kern {n}":["Çekirdek {n}","Core {n}"],
+"Alle GPU-Kerne zusammen: {v}":["Tüm GPU çekirdekleri birlikte: {v}","All GPU cores together: {v}"],
+"Auslastung des Mac":["Mac'in kullanımı","Mac usage"],
+"Prozessor (CPU)":["İşlemci (CPU)","Processor (CPU)"],
+"Grafik (GPU)":["Grafik (GPU)","Graphics (GPU)"],
+"Arbeitsspeicher":["Bellek","Memory"],
+"Festplatte":["Disk","Disk"],
+"von {n} GB":["toplam {n} GB","of {n} GB"],
+"frei von {n} GB":["boş, toplam {n} GB","free of {n} GB"],
+"Speicher ist knapp":["Bellek azaldı","Memory is low"],
+"Festplatte fast voll":["Disk neredeyse dolu","Disk almost full"],
+"letzte 2 Minuten":["son 2 dakika","last 2 minutes"],
+"vor {s} Sek.: {v}":["{s} sn. önce: {v}","{s} sec ago: {v}"],
+// Vom Server: Fortschritt
+"Es geht los":["Başlıyor","Starting"],
+"Text ist fertig":["Metin hazır","Text is ready"],
+"Wurde unterbrochen":["Yarıda kesildi","Was interrupted"],
+"Wird abgebrochen":["İptal ediliyor","Cancelling"],
+"Verbindung zu YouTube":["YouTube'a bağlanılıyor","Connecting to YouTube"],
+"Video wird geladen":["Video indiriliyor","Downloading video"],
+"Ton wird geladen":["Ses indiriliyor","Downloading audio"],
+"Download wird repariert":["İndirme onarılıyor","Repairing download"],
+"Ton wird herausgeholt":["Ses ayıklanıyor","Extracting audio"],
+"Spracherkennung":["Konuşma tanıma","Speech recognition"],
+"Spracherkennung wird geladen":["Konuşma tanıma yükleniyor","Loading speech recognition"],
+"Sprache wird erkannt":["Konuşma tanınıyor","Recognizing speech"],
+"Text erkannt":["Metin tanındı","Text recognized"],
+"Übersetzung wird vorbereitet":["Çeviri hazırlanıyor","Preparing translation"],
+"Übersetzung: Satz {a} von {b}":["Çeviri: cümle {a} / {b}","Translation: sentence {a} of {b}"],
+"Stimme wird vorbereitet":["Ses hazırlanıyor","Preparing voice"],
+"Stimme wird geladen":["Ses yükleniyor","Loading voice"],
+"{a} von {b} Sätzen gesprochen":["{b} cümleden {a} tanesi seslendirildi","{a} of {b} sentences spoken"],
+"Bild wird an schnellen Stellen verlangsamt":["Hızlı yerlerde görüntü yavaşlatılıyor","Slowing the picture in fast passages"],
+"Sätze werden an das Video angepasst":["Cümleler videoya uyarlanıyor","Fitting sentences to the video"],
+"Ton wird gemischt":["Ses karıştırılıyor","Mixing audio"],
+"Video wird geschrieben":["Video yazılıyor","Writing video"],
+"Video wird umgewandelt":["Video dönüştürülüyor","Converting video"],
+// Vom Server: Fehler
+"Projekt nicht gefunden":["Proje bulunamadı","Project not found"],
+"{name} ist abgebrochen: {e}":["{name} yarıda kaldı: {e}","{name} stopped: {e}"],
+"{name} ist fünfmal abgestürzt. Bitte den Mac neu starten und noch einmal versuchen.":["{name} beş kez çöktü. Lütfen Mac'i yeniden başlatıp tekrar dene.","{name} crashed five times. Please restart your Mac and try again."],
+"Der Speicher reicht nicht. Bitte andere große Programme schließen und noch einmal versuchen.":["Bellek yetersiz. Lütfen diğer büyük programları kapatıp tekrar dene.","Not enough memory. Please close other large programs and try again."],
+"Dieses Video hat kein Bild oder keinen Ton.":["Bu videoda görüntü veya ses yok.","This video has no picture or no sound."],
+"Die Videodatei fehlt.":["Video dosyası eksik.","The video file is missing."],
+"In diesem Video wurde keine Sprache gefunden.":["Bu videoda konuşma bulunamadı.","No speech was found in this video."],
+"Für das Nachmachen der Stimme gibt es zu wenig Sprache. Bitte die Standardstimme wählen.":["Sesi taklit etmek için yeterli konuşma yok. Lütfen standart sesi seç.","There is too little speech to imitate the voice. Please choose the standard voice."],
+"Es gibt keinen türkischen Text zum Sprechen.":["Seslendirilecek Türkçe metin yok.","There is no Turkish text to speak."],
+"Es wurde keine eigene Stimmprobe hochgeladen.":["Kendi ses örneğin yüklenmedi.","No voice sample of your own was uploaded."],
+"Unerwarteter Fehler: {e}":["Beklenmeyen hata: {e}","Unexpected error: {e}"],
+"Dieses Projekt läuft schon.":["Bu proje zaten çalışıyor.","This project is already running."],
+"Dieses Projekt läuft gerade.":["Bu proje şu anda çalışıyor.","This project is currently running."],
+"Nicht erlaubt":["İzin verilmiyor","Not allowed"],
+"Die Datei ist leer.":["Dosya boş.","The file is empty."],
+"Dieses Dateiformat wird nicht unterstützt.":["Bu dosya biçimi desteklenmiyor.","This file format is not supported."],
+"In dieser Datei ist kein Video.":["Bu dosyada video yok.","There is no video in this file."],
+"Dieses Video hat keinen Ton.":["Bu videoda ses yok.","This video has no sound."],
+"Hochladen abgebrochen":["Yükleme iptal edildi","Upload cancelled"],
+"Ungültige Daten":["Geçersiz veri","Invalid data"],
+"Unbekannte Stimme":["Bilinmeyen ses","Unknown voice"],
+"Ungültige Lautstärke":["Geçersiz ses düzeyi","Invalid volume"],
+"Während der Arbeit kann der Text nicht geändert werden.":["İşlem sürerken metin değiştirilemez.","The text can't be changed while work is running."],
+"Unbekannter Schritt":["Bilinmeyen adım","Unknown step"],
+"Es gibt noch keinen Text.":["Henüz metin yok.","There is no text yet."],
+"Die Stimmprobe ist zu kurz. Am besten sind etwa 10 Sekunden.":["Ses örneği çok kısa. En iyisi yaklaşık 10 saniye.","The voice sample is too short. About 10 seconds is best."],
+"Bitte erst abbrechen.":["Lütfen önce iptal et.","Please cancel first."],
+"Eine Datei ist noch geöffnet. Bitte das Video schließen und noch einmal versuchen.":["Bir dosya hâlâ açık. Lütfen videoyu kapatıp tekrar dene.","A file is still open. Please close the video and try again."],
+"Datei gibt es noch nicht":["Dosya henüz yok","File doesn't exist yet"],
+"ffmpeg-Fehler: {e}":["ffmpeg hatası: {e}","ffmpeg error: {e}"],
+"Diese Datei kann nicht als Video gelesen werden.":["Bu dosya video olarak okunamıyor.","This file can't be read as a video."],
+"Ollama fehlt. Bitte die Installation noch einmal ausführen.":["Ollama eksik. Lütfen kurulumu yeniden çalıştır.","Ollama is missing. Please run the installation again."],
+"Ollama startet nicht. Bitte den Mac neu starten und noch einmal versuchen.":["Ollama başlamıyor. Lütfen Mac'i yeniden başlatıp tekrar dene.","Ollama won't start. Please restart your Mac and try again."],
+"Das Übersetzungsmodell fehlt. Bitte die Installation noch einmal ausführen.":["Çeviri modeli eksik. Lütfen kurulumu yeniden çalıştır.","The translation model is missing. Please run the installation again."],
+"Ollama-Fehler: {e}":["Ollama hatası: {e}","Ollama error: {e}"],
+"Ollama antwortet nicht: {e}":["Ollama yanıt vermiyor: {e}","Ollama is not responding: {e}"],
+"Die Stimme konnte nicht erzeugt werden.":["Ses oluşturulamadı.","The voice could not be created."],
+"Die Stimme ist mehrmals abgestürzt. Bitte den Mac neu starten und noch einmal versuchen.":["Ses birkaç kez çöktü. Lütfen Mac'i yeniden başlatıp tekrar dene.","The voice crashed several times. Please restart your Mac and try again."],
+"Dieses Video ist privat.":["Bu video gizli.","This video is private."],
+"Dieses Video ist nur für Kanalmitglieder.":["Bu video sadece kanal üyeleri için.","This video is for channel members only."],
+"Dieses Video hat eine Altersbeschränkung und kann nicht geladen werden.":["Bu videoda yaş sınırı var ve indirilemiyor.","This video is age-restricted and can't be downloaded."],
+"Dieses Video ist in deinem Land gesperrt.":["Bu video ülkende engelli.","This video is blocked in your country."],
+"Livestreams gehen erst, wenn sie zu Ende sind.":["Canlı yayınlar ancak bittikten sonra kullanılabilir.","Livestreams only work once they have ended."],
+"Dieses Video ist noch nicht veröffentlicht.":["Bu video henüz yayınlanmadı.","This video hasn't been released yet."],
+"Dieses Video gibt es nicht oder nicht mehr.":["Bu video yok veya artık mevcut değil.","This video doesn't exist or is no longer available."],
+"Die Festplatte ist voll.":["Disk dolu.","The disk is full."],
+"YouTube blockt gerade automatische Downloads. Bitte später noch einmal versuchen.":["YouTube şu anda otomatik indirmeleri engelliyor. Lütfen daha sonra tekrar dene.","YouTube is currently blocking automatic downloads. Please try again later."],
+"Keine Internetverbindung.":["İnternet bağlantısı yok.","No internet connection."],
+"Die Internetverbindung ist zu langsam oder unterbrochen.":["İnternet bağlantısı çok yavaş veya kesildi.","The internet connection is too slow or was interrupted."],
+"Das ist kein gültiger Link.":["Bu geçerli bir bağlantı değil.","That is not a valid link."],
+"Das ist eine Playlist. Bitte den Link von einem einzelnen Video nehmen.":["Bu bir oynatma listesi. Lütfen tek bir videonun bağlantısını kullan.","That is a playlist. Please use the link of a single video."],
+"Im Moment gehen nur YouTube-Links.":["Şu anda sadece YouTube bağlantıları çalışıyor.","Only YouTube links work at the moment."],
+"In diesem Link ist kein YouTube-Video.":["Bu bağlantıda YouTube videosu yok.","There is no YouTube video in this link."],
+"Das Video konnte nicht geladen werden.":["Video indirilemedi.","The video could not be downloaded."],
+"Das Video konnte nicht geladen werden. ({e})":["Video indirilemedi. ({e})","The video could not be downloaded. ({e})"],
+};
+const SPRACHEN = {de:"de-DE", tr:"tr-TR", en:"en-GB"};
+let lang = null;
+try { lang = localStorage.getItem("sprache"); } catch {}
+if (!SPRACHEN[lang]) lang = SPRACHEN[(navigator.language || "de").slice(0, 2)] ? navigator.language.slice(0, 2) : "de";
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
+// Servermeldungen mit eingesetzten Werten wieder dem Muster zuordnen
+const MUSTER = Object.keys(TEXTE).filter(k => k.includes("{")).map(k => [k,
+  new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, "(?<$1>[^]*?)") + "$")]);
+function tx(de, v) {
+  if (lang === "de" || !de) return v ? fill(de, v) : de;
+  const i = lang === "tr" ? 0 : 1;
+  if (Object.hasOwn(TEXTE, de)) return v ? fill(TEXTE[de][i], v) : TEXTE[de][i];
+  for (const [k, re] of MUSTER) { const m = re.exec(de);
+    if (m) return fill(TEXTE[k][i], {...m.groups, ...(m.groups.name && {name:tx(m.groups.name)})}); }
+  return de;
+}
+const pct = n => lang === "tr" ? `%${n}` : `${n} %`;
+// Feste Texte der Seite einmal merken, damit jederzeit umgeschaltet werden kann
+const FEST = [];
+for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode();) {
+  const n = w.currentNode, s = n.nodeValue.trim();
+  if (s && !n.parentElement.closest("script,h1,#lang")) FEST.push([n, n.nodeValue, s]);
+}
+function setLang(l) {
+  lang = l; document.documentElement.lang = l; $("lang").value = l;
+  for (const [n, full, s] of FEST) n.nodeValue = full.replace(s, () => tx(s));
+}
+setLang(lang);
+$("lang").onchange = act(async () => {
+  try { localStorage.setItem("sprache", $("lang").value); } catch {}
+  setLang($("lang").value); $("linkErr").hidden = true; $("toast").hidden = true;
+  segKey = downloadKey = ""; await refresh();
+});
+
+
+function sendFile(path, file, onProgress) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/" + path);
+    x.setRequestHeader("X-VideoTR", "1");
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = e => onProgress && e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {}
+      x.status < 300 ? ok(d) : no(new Error(d.detail || "Hochladen hat nicht geklappt.")); };
+    x.onerror = () => no(new Error("Hochladen hat nicht geklappt."));
+    x.send(file);
+  });
+}
+
+async function upload(file) {
+  if (!file || uploading) return;
+  uploading = true; $("up").hidden = false; $("upMsg").textContent = tx("{name} wird übernommen", {name:file.name});
+  try {
+    const q = new URLSearchParams({name:file.name, voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked});
+    const p = await sendFile("projects?" + q, file, v => setBar($("upBar"), v < 1 ? v : null));
+    await open(p.id);
+  } catch (e) { toast(e.message); }
+  finally { uploading = false; $("up").hidden = true; setBar($("upBar"), 0); $("file").value = ""; }
+}
+
+async function flush() {
+  clearTimeout(saveTimer);
+  if (!current || !Object.keys(dirty).length) return;
+  const send = dirty, id = current; dirty = {};
+  try { await api(`projects/${id}/segments`, "PUT", send); }
+  catch (e) { if (id === current) dirty = {...send, ...dirty}; throw e; }
+}
+
+async function open(id) {
+  await flush();
+  video.pause(); hasTracks = false; setSplit(false);
+  current = id; project = null; wasBusy = null; doneUntil = 0; segKey = videoKey = downloadKey = ""; dirty = {};
+  $("viewNew").hidden = !!id; $("viewProject").hidden = true;
+  await refresh();
+}
+
+async function refresh() {
+  const list = await api("projects");
+  drawList(list);
+  if (!current) return;
+  const id = current, p = await api("projects/" + id);
+  if (id !== current) return;
+  draw(p);
+}
+
+function drawList(list) {
+  // Vorhandene Knoepfe behalten, sonst gehen Klicks und der Fokus verloren
+  const box = $("list"), old = new Map([...box.children].map(b => [b.dataset.pid, b]));
+  list.forEach((p, i) => {
+    let b = old.get(p.id);
+    old.delete(p.id);
+    if (!b) {
+      b = document.createElement("button"); b.className = "item"; b.dataset.pid = p.id;
+      const mini = document.createElement("span"); mini.className = "bar mini"; mini.append(document.createElement("i"));
+      b.append(document.createElement("b"), document.createElement("small"), mini);
+      b.onclick = act(() => open(p.id));
+    }
+    if (box.children[i] !== b) box.insertBefore(b, box.children[i] || null);
+    b.setAttribute("aria-current", p.id === current);
+    b.firstChild.textContent = p.name === "YouTube-Video" ? tx(p.name) : p.name;
+    b.lastChild.hidden = !busy(p); if (busy(p)) setBar(b.lastChild, p.progress || null);
+    b.children[1].textContent = tx(STATUS[p.status]) + (p.status === "laeuft" ? " " + pct(Math.floor(p.progress*100)) + (p.eta ? ", " + etaText(p) : "") : "");
+  });
+  old.forEach(b => b.remove());
+}
+
+function draw(p) {
+  const first = !project; project = p;
+  $("viewProject").hidden = false;
+  $("pName").textContent = p.name === "YouTube-Video" ? tx(p.name) : p.name;
+  $("pInfo").textContent = (p.duration ? clock(p.duration) + " · " : "") + tx(STATUS[p.status]);
+  $("pVideo").hidden = !p.has_source;
+  drawRun(p);
+  const stopped = p.status === "fehler" || p.status === "abgebrochen";
+  $("pErr").hidden = !stopped; $("pErrMsg").textContent = tx(p.error || p.msg);
+  const hasText = p.segments.length && p.segments.some(s => s.tr);
+  $("pDub").hidden = busy(p) || !hasText || (stopped && p.step === "text");
+  $("dubTitle").textContent = tx(p.has_video ? "Noch einmal vertonen" : "Übersetzung prüfen, dann vertonen");
+  $("dub").textContent = tx(p.has_video ? "Neu vertonen" : "Türkische Stimme erzeugen");
+  if (first) { $("oVoice").value = p.options.voice; $("oSlow").checked = p.options.slow; setVol(p.options); }
+  $("ownRow").hidden = $("oVoice").value !== "eigene";
+  $("ownInfo").textContent = tx(p.has_own_voice ? "Stimmprobe ist gespeichert." : "Etwa 10 Sekunden, nur eine Person, ohne Musik.");
+
+  const ready = p.has_video && !busy(p), split = ready && p.has_tracks;
+  const vk = ready ? "video" + p.done + split : "original";
+  if (p.has_source && vk !== videoKey) { videoKey = vk;
+    const url = k => `/api/projects/${p.id}/file/${k}?v=${p.done || 0}`;
+    hasTracks = false; setSplit(false);
+    $("player").src = url(ready ? "video" : "original");
+    for (const [k, a] of Object.entries(tracks)) { a.pause(); if (split) a.src = url(k); else a.removeAttribute("src"); }
+    hasTracks = split; setVol(p.options); }
+  $("volume").hidden = !split; $("vOld").hidden = !(ready && !split);
+  drawVol();
+  const dl = [];
+  if (p.has_video && !busy(p)) dl.push(["video","Türkisches Video"]);
+  if (split) dl.push(["ton_tr","Nur türkische Stimme"]);
+  if (hasText) dl.push(["srt_tr","Untertitel türkisch"],["txt_tr","Text türkisch"]);
+  if (p.segments.length && !busy(p)) dl.push(["srt_en","Untertitel englisch"],["txt_en","Text englisch"]);
+  const dk = p.id + busy(p) + dl;
+  if (dk !== downloadKey) { downloadKey = dk;
+  $("downloads").replaceChildren(...(busy(p) ? [] : dl).map(([k,t]) => {
+    const a = document.createElement("a"); a.className = "btn"; a.textContent = tx(t); a.setAttribute("download","");
+    a.href = `/api/projects/${p.id}/file/${k}?download=true`;
+    a.onclick = act(async e => { if (Object.keys(dirty).length) { e.preventDefault(); await flush(); location.href = a.href; } });
+    return a; })); }
+  drawSegs(p);
+}
+
+function drawSegs(p) {
+  $("pSegs").hidden = !p.segments.length;
+  const key = JSON.stringify([busy(p), p.has_video, p.segments.map(s => [s.id, s.speed, s.lag, s.at, busy(p) ? s.tr : 0])]);
+  if (key === segKey) return; segKey = key;
+  $("segs").replaceChildren(...p.segments.map(s => {
+    const row = document.createElement("div"); row.className = "seg";
+    const at = p.has_video && !busy(p) ? s.at ?? s.start : s.start;     // Zeit im gezeigten Video
+    const t = document.createElement("button"); t.className = "time"; t.textContent = clock(at);
+    t.onclick = () => { $("player").currentTime = at; $("player").play(); };
+    const en = document.createElement("p"); en.textContent = s.en; en.lang = "en";
+    const box = document.createElement("div");
+    const ta = document.createElement("textarea"); ta.rows = 1; ta.lang = "tr"; ta.disabled = busy(p);
+    ta.value = dirty[s.id] ?? s.tr; ta.setAttribute("aria-label", tx("Türkischer Text ab {at}", {at:clock(at)}));
+    ta.oninput = () => { grow(ta); dirty[s.id] = ta.value; clearTimeout(saveTimer); saveTimer = setTimeout(act(flush), 800); };
+    box.append(ta);
+    if (s.speed >= 1.3 || s.lag > 1.5) { const w = document.createElement("small"); w.className = "warn";
+      w.textContent = tx("Zu lang für diese Stelle, wird schnell gesprochen. Kürzerer Text klingt besser."); box.append(w); }
+    row.append(t, en, box); return row;
+  }));
+  requestAnimationFrame(() => $("segs").querySelectorAll("textarea").forEach(grow));
+}
+function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+addEventListener("resize", () => $("segs").querySelectorAll("textarea").forEach(grow));
+
+// ---- Der Ton kommt direkt aus dem Video. Nur solange die Regler vom gespeicherten Stand
+// abweichen, laufen zwei getrennte Tonspuren neben dem stummen Bild her.
+const tracks = {ton_tr:new Audio(), ton_orig:new Audio()};
+let hasTracks = false, splitOn = false;
+function setSplit(on) {
+  if (on === splitOn) return;
+  splitOn = on; video.muted = on; video.classList.toggle("split", on);
+  if (on) sync(true); else Object.values(tracks).forEach(a => a.pause());
+}
+const RANGE = {vTr:["vol_tr","ton_tr"], vOrig:["vol_orig","ton_orig"]}, lastVol = {vTr:100, vOrig:30};
+function setVol(o) { for (const [id, [key]] of Object.entries(RANGE)) $(id).value = o[key]; drawVol(); }
+function drawVol() {
+  let changed = false;
+  for (const [id, [key, track]] of Object.entries(RANGE)) {
+    const v = +$(id).value;
+    tracks[track].volume = v / 100;
+    $(id + "Out").textContent = v ? pct(v) : tx("Aus");
+    $(id + "Mute").textContent = tx(v ? "Ausschalten" : "Einschalten");
+    if (project && project.options[key] !== v) changed = true;
+  }
+  setSplit(hasTracks && changed);
+  $("vSave").disabled = !changed;
+  $("vInfo").textContent = tx(changed ? "Das hörst du nur hier. Zum Speichern übernehmen." : "So ist das Video gespeichert.");
+}
+for (const id of Object.keys(RANGE)) {
+  $(id).oninput = drawVol;
+  $(id + "Mute").onclick = () => { const v = +$(id).value; if (v) lastVol[id] = v; $(id).value = v ? 0 : lastVol[id]; drawVol(); };
+}
+const video = $("player");
+// Jedes Setzen von currentTime unterbricht den Ton kurz, und danach haengt er etwas nach.
+// Darum nur selten nachstellen und den gemessenen Rueckstand (lead) gleich mit einrechnen.
+function sync(force) {
+  if (!splitOn) return;
+  const run = !video.paused && !video.ended && !video.seeking && video.readyState > 2, now = performance.now();
+  for (const a of Object.values(tracks)) {
+    a.playbackRate = video.playbackRate;
+    const off = a.currentTime - video.currentTime, playing = !a.paused && !a.seeking;
+    const late = run && playing && Math.abs(off) > 0.15 && now - (a.setAt || 0) > 1500;
+    if (late) a.lead = Math.min(Math.max((a.lead || 0) - off, 0), 0.5);
+    if (force || late || (run && a.paused && Math.abs(off) > 0.15)) {
+      a.currentTime = video.currentTime + (run ? a.lead || 0 : 0); a.setAt = now; }
+    if (run && a.paused && !a.ended) a.play().catch(() => {}); else if (!run && !a.paused) a.pause();
+  }
+}
+for (const e of ["play","playing","pause","waiting","seeking","ratechange","timeupdate","ended"]) video.addEventListener(e, () => sync(false));
+video.addEventListener("seeked", () => sync(true));
+video.addEventListener("volumechange", () => { if (splitOn && !video.muted) video.muted = true; });
+// Lautstaerke des Players merken
+try { const v = parseFloat(localStorage.getItem("lautstaerke")); if (v >= 0 && v <= 1) video.volume = v; } catch {}
+video.addEventListener("volumechange", () => { try { localStorage.setItem("lautstaerke", video.volume); } catch {} });
+const saveVol = act(async () => { await flush();
+  remember({vol_tr:+$("vTr").value, vol_orig:+$("vOrig").value});      // gilt auch fuer neue Videos
+  await api(`projects/${current}/start`, "POST", {what:"dub", options:{vol_tr:+$("vTr").value, vol_orig:+$("vOrig").value}});
+  await refresh(); });
+$("vSave").onclick = saveVol; $("vMake").onclick = saveVol;
+
+$("new").onclick = act(() => open(null));
+$("linkForm").onsubmit = async e => {
+  e.preventDefault();
+  const url = $("link").value.trim();
+  $("linkErr").hidden = true;
+  if (!url || $("linkGo").disabled) return;
+  $("linkGo").disabled = true;
+  try {
+    const p = await api("link", "POST", {url, options:{voice:$("nVoice").value, auto:$("nAuto").checked, slow:$("nSlow").checked}});
+    $("link").value = "";
+    await open(p.id);
+  } catch (err) { $("linkErr").textContent = tx(err.message); $("linkErr").hidden = false; }
+  finally { $("linkGo").disabled = false; }
+};
+$("pick").onclick = () => $("file").click();
+$("file").onchange = e => upload(e.target.files[0]);
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over");
+  if (!$("viewNew").hidden) upload(e.dataTransfer.files[0]); });
+$("cancel").onclick = act(async () => { await api(`projects/${current}/cancel`, "POST"); await refresh(); });
+$("retry").onclick = act(async () => { await flush(); await api(`projects/${current}/start`, "POST", {what:project.step}); await refresh(); });
+$("folder").onclick = act(() => api(`projects/${current}/folder`, "POST"));
+$("del").onclick = act(async () => {
+  if (!confirm(tx("„{name}“ mit allen Dateien endgültig löschen?", {name:project.name}))) return;
+  const id = current; clearTimeout(saveTimer); dirty = {};
+  $("player").removeAttribute("src"); $("player").load(); videoKey = "";
+  await new Promise(r => setTimeout(r, 300));
+  await api("projects/" + id, "DELETE"); await open(null); });
+const saveDub = act(() => api(`projects/${current}/options`, "PUT", {voice:$("oVoice").value, slow:$("oSlow").checked}));
+$("oVoice").onchange = () => { $("ownRow").hidden = $("oVoice").value !== "eigene"; saveDub(); };
+$("oSlow").onchange = saveDub;
+$("ownPick").onclick = () => $("ownFile").click();
+$("ownFile").onchange = act(async e => { const f = e.target.files[0]; if (!f) return; e.target.value = "";
+  $("ownInfo").textContent = tx("Wird übernommen");
+  try { await sendFile(`projects/${current}/voice?` + new URLSearchParams({name:f.name}), f); } finally { await refresh(); } });
+$("dub").onclick = act(async () => { await flush();
+  await api(`projects/${current}/start`, "POST", {what:"dub", options:{voice:$("oVoice").value, slow:$("oSlow").checked}});
+  await refresh(); });
+addEventListener("beforeunload", () => { if (Object.keys(dirty).length && current)
+  fetch(`/api/projects/${current}/segments`, {method:"PUT", keepalive:true, body:JSON.stringify(dirty),
+    headers:{"X-VideoTR":"1","Content-Type":"application/json"}}); });
+
+let running = false;
+setInterval(async () => { if (running) return; running = true;
+  try { await refresh(); } catch (e) { toast(e.message); } finally { running = false; } }, 1500);
+refresh().catch(e => toast(e.message));
+</script>
+</body>
+</html>
