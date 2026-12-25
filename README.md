@@ -86,8 +86,9 @@ To check that everything works:
 | Server and interface | FastAPI, one HTML page | `app/server.py`, `app/index.html` |
 | Mac window | Swift, WebKit | `mac/VST.swift` |
 
-The server only listens on your own Mac (`127.0.0.1`). Comments in the code are in German, and
-[ANLEITUNG.txt](ANLEITUNG.txt) is a detailed German manual.
+The server only listens on your own Mac (`127.0.0.1`). Comments in the code are in German.
+
+The detailed manual is [MANUAL.txt](MANUAL.txt).
 
 ## License
 

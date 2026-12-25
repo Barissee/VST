@@ -1,0 +1,79 @@
+VST - Video Speech Translator
+=============================
+
+Start:   double-click "VST" in the Applications folder of your home folder
+Quit:    red close button at the top left of the window
+
+How to use it
+1. Choose the language under "Translate into". Then paste a YouTube link and
+   click "Get video", or drag an English video from your Mac into the window.
+2. Wait until the text and the translation are ready.
+3. Check the translation and change it if something is wrong.
+4. Click "Create voice".
+5. Watch or download the finished video.
+
+If you later change only a few sentences and dub again, only those sentences
+are spoken again. That is much faster.
+
+Languages
+- The video has to be in English. VST translates into 21 languages: Arabic,
+  Chinese, Danish, Dutch, Finnish, French, German, Greek, Hindi, Italian,
+  Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Russian, Spanish,
+  Swahili, Swedish and Turkish.
+- All languages use the same models. A new language needs no extra download.
+- The same video in one more language: open the video, choose a language under
+  "Another language" and click "Switch language". The other languages are kept,
+  so you can switch back at any time.
+- Turkish is the best tested language. Please review the text in the others.
+- The language of the app itself (English, Turkish, German) is at the bottom
+  left.
+
+Voice
+- Imitate the voice from the video: if several people speak, they all get the
+  same voice.
+- Standard voice: always the same.
+- Your own voice sample: a recording of about 10 seconds, one person, no music.
+  Only use voices you have permission to use.
+
+Volume
+- There are two sliders below the finished video: "New voice" and "Original
+  audio". Both go from Off to 100 %.
+- You hear the change at once. "Apply volume to the video" saves it, which
+  takes only seconds.
+- The original audio also contains the music and sounds.
+
+Slowing down the picture
+- Checkbox "Slow the picture down in fast passages": where the new voice needs
+  more time, the picture runs a little slower. The voice sounds calmer and
+  stays in step with the picture. This makes the video longer.
+- You can also do this later: tick the box under "Dub again" and click the
+  "Dub again" button. Untick it and dub again to undo it.
+
+Good to know
+- Everything runs on your Mac. After the installation, the internet is only
+  needed for YouTube links.
+- Only use videos you have the right to use.
+- If YouTube stops working, the app fetches the newest download tool by itself
+  and tries again.
+- Keep the Mac plugged in and open while a video is being processed.
+- Close large programs while VST is working, it needs the memory (16 GB).
+- Creating the voice takes the longest.
+- The app shows roughly when the video will be ready. At the start this is only
+  a rough estimate.
+- Your videos are in the folder "projekte" (projects) inside "video-tr". The
+  app makes a copy, your original video is not changed.
+- Don't move the folder "video-tr", or the app won't start any more.
+- The finished video has two sound tracks (new voice, original) and subtitles.
+  You can switch between them in VLC.
+
+If something doesn't work
+- Click "Continue" in the app. Finished parts are kept.
+- If the app doesn't start at all: look at app.log in this folder.
+- If something is missing: run install.sh again. Your videos are kept.
+- To check that everything works, run in Terminal:
+  ~/video-tr/env-app/bin/python ~/video-tr/app/selbsttest.py
+
+Uninstall
+- Delete the folder "video-tr" in your home folder and the app "VST" in the
+  Applications folder of your home folder.
+  Careful: your finished videos are in the folder "projekte", save them first.

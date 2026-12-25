@@ -37,7 +37,7 @@ get() {
 say "2/6  Copying the program to $DIR"
 mkdir -p "$DIR/tools" "$DIR/models" "$DIR/projekte"
 for d in app mac; do rsync -a --delete --exclude __pycache__ "$SRC/$d/" "$DIR/$d/"; done
-cp "$SRC"/{app.lock,tts.lock,test.mp4,ANLEITUNG.txt} "$DIR/"
+cp "$SRC"/{app.lock,tts.lock,test.mp4,MANUAL.txt} "$DIR/"
 
 say "3/6  Tools (uv, ffmpeg, Ollama; about 270 MB)"
 if [ ! -x "$DIR/tools/uv" ]; then
