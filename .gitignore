@@ -1,0 +1,13 @@
+# Private Videos, Modelle und Werkzeuge gehoeren nie ins Repository
+projekte/
+models/
+tools/
+python/
+env-app/
+env-tts/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+testbericht.txt
+testvideo_tuerkisch.mp4
