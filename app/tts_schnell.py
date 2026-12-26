@@ -28,6 +28,20 @@ def _spy(self, tfmr, buffer_idx, layer_idx, head_idx):
     tfmr.config.output_attentions = True
 
 
+KURZ = 5            # so viele Textzeichen (mit den unsichtbaren) schafft die Kontrolle nicht
+KURZ_DAUER = 75     # hoechstens 3 Sekunden Ton
+
+
+class _OhneKontrolle:
+    """Fuer winzige Texte wie "X.": Die Kontrolle im Original laesst die letzten 5 Zeichen
+    weg, dann ist nichts mehr uebrig und sie stuerzt ab. Hier begrenzt nur die Dauer."""
+    handles = ()
+    last_aligned_attns = None
+
+    def step(self, logits, next_token=None):
+        return logits
+
+
 MPS_GRENZE = 4 * 2**30       # gebraucht werden etwa 3,5 GB
 
 
@@ -48,7 +62,10 @@ def _inference(self, *, t3_cond, text_tokens, max_new_tokens=None, temperature=0
     embeds, len_cond = self.prepare_input_embeds(
         t3_cond=t3_cond, text_tokens=text,
         speech_tokens=torch.full_like(text[:, :1], start), cfg_weight=0.0)
-    check = asa.AlignmentStreamAnalyzer(
+    short = text.size(-1) <= KURZ
+    if short:
+        max_new_tokens = min(max_new_tokens, KURZ_DAUER)
+    check = _OhneKontrolle() if short else asa.AlignmentStreamAnalyzer(
         self.tfmr, None, text_tokens_slice=(len_cond, len_cond + text.size(-1)),
         alignment_layer_idx=9, eos_idx=self.hp.stop_speech_token)
     try:
@@ -92,7 +109,10 @@ def _inference_mlx(self, *, t3_cond, text_tokens, max_new_tokens=None, temperatu
     embeds, len_cond = self.prepare_input_embeds(
         t3_cond=t3_cond, text_tokens=text,
         speech_tokens=torch.full_like(text[:, :1], start), cfg_weight=0.0)
-    check = asa.AlignmentStreamAnalyzer(
+    short = text.size(-1) <= KURZ
+    if short:
+        max_new_tokens = min(max_new_tokens, KURZ_DAUER)
+    check = _OhneKontrolle() if short else asa.AlignmentStreamAnalyzer(
         None, None, text_tokens_slice=(len_cond, len_cond + text.size(-1)),
         alignment_layer_idx=9, eos_idx=stop)
     ids = torch.tensor([[start]], dtype=torch.long)
