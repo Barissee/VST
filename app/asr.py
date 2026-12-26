@@ -8,7 +8,7 @@ import sys
 
 import numpy as np
 
-from common import WHISPER_MODEL, write_json
+from common import MODELS, WHISPER_MODEL, WINDOWS, write_json
 
 
 def progress(p, msg, chars=0):
@@ -143,6 +143,39 @@ def main():
     progress(1.0, "Text erkannt")
 
 
+def main_windows():
+    """Unter Windows rechnet WhisperX auf der NVIDIA-Karte und bestimmt die Zeiten selbst."""
+    audio_path, out_path = sys.argv[1], sys.argv[2]
+    progress(0.02, "Spracherkennung wird geladen")
+    from voice import best_card
+    os.environ.update(best_card())
+    import torch
+    import whisperx
+
+    cuda = torch.cuda.is_available()
+    device = "cuda" if cuda else "cpu"
+    model = whisperx.load_model(WHISPER_MODEL, device,
+                                compute_type="float16" if cuda else "int8", language="en",
+                                download_root=str(MODELS / "whisper"),
+                                asr_options={"initial_prompt": STYLE})
+    audio = whisperx.load_audio(audio_path)
+    progress(0.15, "Sprache wird erkannt")
+    raw = model.transcribe(
+        audio, batch_size=16 if cuda else 4, language="en",
+        progress_callback=lambda p: progress(0.15 + 0.6 * p / 100, "Sprache wird erkannt")
+    )["segments"]
+    del model
+    if cuda:
+        torch.cuda.empty_cache()
+    if raw:
+        progress(0.75, "Zeiten werden genau bestimmt")
+        amodel, meta = whisperx.load_align_model(language_code="en", device=device)
+        raw = whisperx.align(raw, amodel, meta, audio, device,
+                             return_char_alignments=False)["segments"]
+    write_json(out_path, build_segments(raw))
+    progress(1.0, "Text erkannt")
+
+
 def tighten(sents, x):
     """Whisper zaehlt die Pause vor einem Satz oft zum ersten Wort. Beginn und Ende
     werden deshalb bis dorthin geschoben, wo wirklich etwas zu hoeren ist."""
@@ -201,6 +234,7 @@ ABBR = {"mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "e.g.", "i.e.", "u.s.", "prof
 
 
 if __name__ == "__main__":
-    main()
+    main_windows() if WINDOWS else main()
+    # Beim Aufraeumen stuerzen die Bibliotheken manchmal ab, darum sofort beenden
     sys.stdout.flush()
     os._exit(0)

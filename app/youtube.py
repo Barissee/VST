@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from common import FFBIN, NO_WINDOW, PY_APP, ROOT, StepError, worker_env
+from common import BIN, EXE, FFBIN, NO_WINDOW, PY_APP, ROOT, StepError, worker_env
 
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
          "youtube-nocookie.com", "www.youtube-nocookie.com"}
@@ -64,7 +64,7 @@ def video_id(link: str) -> str:
 
 def _run(cmd, log, procs, on_line=None) -> int:
     env = worker_env(False)
-    env["PATH"] = str(ROOT / "env-app" / "bin") + os.pathsep + env["PATH"]     # deno
+    env["PATH"] = str(ROOT / "env-app" / BIN) + os.pathsep + env["PATH"]     # deno
     with open(log, "a", encoding="utf-8") as lf:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8",
@@ -85,7 +85,7 @@ def _run(cmd, log, procs, on_line=None) -> int:
 
 def _update(log, procs):
     """YouTube aendert oft etwas; meist hilft dann die neueste yt-dlp-Version."""
-    uv = ROOT / "tools" / "uv"
+    uv = ROOT / "tools" / ("uv" + EXE)
     if uv.exists():
         _run([uv, "pip", "install", "--python", PY_APP, "--upgrade",
               "yt-dlp[default]", "deno"], log, procs)

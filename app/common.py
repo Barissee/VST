@@ -7,26 +7,50 @@ import threading
 import time
 from pathlib import Path
 
+WINDOWS = os.name == "nt"
+EXE = ".exe" if WINDOWS else ""
+BIN = "Scripts" if WINDOWS else "bin"        # Programme einer Python-Umgebung
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 ROOT = Path(__file__).resolve().parent.parent
 APP = Path(__file__).resolve().parent
 PROJECTS = Path(os.environ.get("VIDEOTR_PROJEKTE") or ROOT / "projekte")
 MODELS = ROOT / "models"
 FFBIN = ROOT / "tools" / "ffmpeg"
-FFMPEG = str(FFBIN / "ffmpeg")
-FFPROBE = str(FFBIN / "ffprobe")
-PY_APP = str(ROOT / "env-app" / "bin" / "python")
-PY_TTS = str(ROOT / "env-tts" / "bin" / "python")
+FFMPEG = str(FFBIN / ("ffmpeg" + EXE))
+FFPROBE = str(FFBIN / ("ffprobe" + EXE))
+PY_APP = str(ROOT / "env-app" / BIN / ("python" + EXE))
+PY_TTS = str(ROOT / "env-tts" / BIN / ("python" + EXE))
 
 # Eigenes Ollama im App-Ordner, stoert ein schon installiertes nicht
-OLLAMA_EXE = ROOT / "tools" / "ollama" / "ollama"
+OLLAMA_EXE = ROOT / "tools" / "ollama" / ("ollama" + EXE)
+
+
+def _konto() -> int:
+    """Laufende Nummer des Benutzerkontos auf diesem Rechner, das erste hat 0."""
+    if not WINDOWS:
+        return os.getuid() - 501
+    try:
+        exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"
+        sid = subprocess.run([str(exe), "/user", "/fo", "csv", "/nh"], capture_output=True,
+                             timeout=10, creationflags=NO_WINDOW).stdout
+        return int(re.search(rb"-(\d+)\"\s*$", sid)[1]) - 1001
+    except (OSError, subprocess.SubprocessError, TypeError):
+        return 0
+
+
 # Jedes Benutzerkonto bekommt eigene Anschluesse, sonst landet man in der App des anderen
-VERSATZ = int(os.environ.get("VIDEOTR_VERSATZ") or max(os.getuid() - 501, 0) % 1000)
+VERSATZ = int(os.environ.get("VIDEOTR_VERSATZ") or max(_konto(), 0) % 1000)
 OLLAMA_HOST = f"127.0.0.1:{11436 + VERSATZ}"
 OLLAMA = "http://" + OLLAMA_HOST
 TRANSLATE_MODEL = "translategemma:12b"      # 27b passt nicht in 16 GB
-WHISPER_MODEL = "mlx-community/whisper-large-v3-mlx"
-
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+if WINDOWS:     # bei genug Grafikspeicher traegt install.ps1 hier das groessere Modell ein
+    try:
+        TRANSLATE_MODEL = ((MODELS / "uebersetzung.txt").read_text(encoding="ascii").strip()
+                           or TRANSLATE_MODEL)
+    except (OSError, ValueError):
+        pass
+WHISPER_MODEL = "large-v3" if WINDOWS else "mlx-community/whisper-large-v3-mlx"
 
 
 class StepError(Exception):

@@ -7,9 +7,10 @@ import time
 import urllib.error
 import urllib.request
 
-from common import (MODELS, OLLAMA, OLLAMA_EXE, OLLAMA_HOST, TRANSLATE_MODEL, Cancelled,
-                    StepError)
+from common import (MODELS, NO_WINDOW, OLLAMA, OLLAMA_EXE, OLLAMA_HOST, TRANSLATE_MODEL, WINDOWS,
+                    Cancelled, StepError)
 from sprachen import SPRACHEN
+from voice import best_card, free_memory
 
 PROMPT = (
     "You are a professional English (en) to {name} ({code}) translator. Your goal is to "
@@ -39,7 +40,11 @@ def stop_ollama():
     """Beendet das eigene Ollama ganz, damit der Speicher fuer die Stimme frei ist."""
     global _server
     if _server and _server.poll() is None:
-        _server.terminate()
+        if WINDOWS:     # dort blieben die Unterprozesse mit dem Modell sonst uebrig
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(_server.pid)],
+                           capture_output=True, creationflags=NO_WINDOW)
+        else:
+            _server.terminate()
         try:
             _server.wait(10)
         except subprocess.TimeoutExpired:
@@ -59,8 +64,13 @@ def ensure_ollama():
             raise StepError("Ollama fehlt. Bitte die Installation noch einmal ausführen.")
         env = dict(os.environ, OLLAMA_HOST=OLLAMA_HOST, OLLAMA_MODELS=str(MODELS / "ollama"),
                    OLLAMA_NUM_PARALLEL="1", OLLAMA_FLASH_ATTENTION="1")
+        if free_memory():       # ueber Vulkan naehme Ollama auch Karten, die es nicht nehmen soll
+            env["OLLAMA_VULKAN"] = "0"
+        # Passt das Modell auf eine Karte, dann nur dort: verteilt rechnet es langsamer
+        env.update(best_card(9000 if TRANSLATE_MODEL.endswith(":12b") else 19000))
         _server = subprocess.Popen([str(OLLAMA_EXE), "serve"], env=env, stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   creationflags=NO_WINDOW)
         for _ in range(80):
             time.sleep(0.5)
             try:
@@ -69,7 +79,7 @@ def ensure_ollama():
             except OSError:
                 pass
         else:
-            raise StepError("Ollama startet nicht. Bitte den Mac neu starten und noch einmal versuchen.")
+            raise StepError("Ollama startet nicht. Bitte den Computer neu starten und noch einmal versuchen.")
     if TRANSLATE_MODEL not in [m.get("name") for m in tags.get("models", [])]:
         raise StepError("Das Übersetzungsmodell fehlt. Bitte die Installation noch einmal ausführen.")
 

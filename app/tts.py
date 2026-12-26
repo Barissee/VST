@@ -58,7 +58,10 @@ def main():
     ref = sys.argv[1] if len(sys.argv) > 1 else ""
     lang = sys.argv[2] if len(sys.argv) > 2 else STANDARD
     device = os.environ.get("VIDEOTR_GERAET") or (
+        "cuda" if torch.cuda.is_available() else
         "mps" if torch.backends.mps.is_available() else "cpu")
+    if device == "cuda":
+        torch.set_num_threads(2)        # mehrere Sprecher teilen sich den Prozessor
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
     import tts_schnell

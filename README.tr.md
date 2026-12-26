@@ -3,7 +3,8 @@
 # VST – Video Speech Translator
 
 **İngilizce videoları Türkçe, Almanca, İspanyolca ve 18 dilde daha izle.** VST, İngilizce bir videoyu
-dinleyen, çeviren ve seslendiren bir Mac uygulamasıdır. Her şey kendi Mac'inde işlenir: abonelik yok, bulut yok.
+dinleyen, çeviren ve seslendiren bir Mac ve Windows uygulamasıdır. Her şey kendi bilgisayarında işlenir:
+abonelik yok, bulut yok.
 
 [English](README.md)
 
@@ -11,7 +12,7 @@ dinleyen, çeviren ve seslendiren bir Mac uygulamasıdır. Her şey kendi Mac'in
 
 ## Neler yapar
 
-- YouTube bağlantısı ya da Mac'indeki bir video dosyasıyla çalışır
+- YouTube bağlantısı ya da bilgisayarındaki bir video dosyasıyla çalışır
 - Konuşmayı tanır, çevirir ve yeni bir ses oluşturur
 - Seslendirmeden önce çeviriyi kontrol edip düzeltmene izin verir
 - Orijinale benzeyen bir ses, standart ses ya da kendi ses örneğini kullanır
@@ -35,15 +36,18 @@ programı hepsinde oluşturulan sesi anladı. Videoyu paylaşmadan önce çeviri
 
 ## Gerekenler
 
-- Apple çipli bir Mac (M1 veya daha yeni) ve macOS 14 veya daha yeni
-- 16 GB bellek
-- 25 GB boş alan
-- Apple komut satırı araçları: `xcode-select --install`
+| | Mac | Windows |
+|---|---|---|
+| Bilgisayar | Apple çipi (M1 veya daha yeni) | 64 bit Intel veya AMD, en az 8 GB bellekli NVIDIA ekran kartı |
+| Sistem | macOS 14 veya daha yeni | Windows 10 (sürüm 2004) veya daha yeni |
+| Bellek | 16 GB | 16 GB |
+| Boş alan | 25 GB | 35 GB (büyük çeviri modeliyle 45 GB) |
+| Ayrıca | Apple komut satırı araçları: `xcode-select --install` | güncel NVIDIA sürücüsü |
 
-VST şimdiye kadar yalnızca M5 çipli, 16 GB bellekli bir MacBook Pro'da denendi. Orada 3 dakikalık bir
-video yaklaşık 4,5 dakika sürdü.
+VST şimdiye kadar yalnızca iki bilgisayarda denendi: 3 dakikalık bir videonun yaklaşık 4,5 dakika sürdüğü
+M5 çipli, 16 GB bellekli bir MacBook Pro ve RTX 5070 Ti ile RTX 5070 kartlı bir Windows 11 bilgisayar.
 
-## Kurulum
+## Mac'e kurulum
 
 Bu depoyu indir, klasöründe Terminal'i aç ve şunu çalıştır:
 
@@ -63,6 +67,26 @@ Her şeyin çalıştığını denemek için:
 
 **Kaldırma:** `~/video-tr` klasörünü ve `~/Applications/VST.app` uygulamasını sil. Hazır videoların
 `~/video-tr/projekte` içindedir, önce onları kaydet.
+
+## Windows'a kurulum
+
+1. Bu sayfanın üstünde **Code → Download ZIP** seçeneğine tıkla ve dosyayı aç (ZIP'ten çıkar).
+2. Çıkan klasördeki `install.cmd` dosyasına çift tıkla. Windows bilinmeyen yayıncı uyarısı verirse bunun
+   nedeni dosyanın imzalı olmamasıdır.
+
+Yaklaşık 20 GB indirilir, çoğu yapay zekâ modelidir. 24 GB veya daha fazla grafik belleği olan
+bilgisayarlar daha büyük bir çeviri modeli alır, orada yaklaşık 30 GB indirilir. Yarıda kalırsa yeniden
+çalıştır: biten bölümler atlanır. Sonunda **VST** masaüstünde ve Başlat menüsünde olur. Program ve
+videoların, kullanıcı klasöründeki `video-tr` klasöründedir. Lütfen bu klasörü taşıma.
+
+Her şeyin çalıştığını denemek için PowerShell'de şunu çalıştır:
+
+```powershell
+& "$HOME\video-tr\env-app\Scripts\python.exe" "$HOME\video-tr\app\selbsttest.py"
+```
+
+**Kaldırma:** `video-tr` klasörünü ve iki **VST** kısayolunu sil. Hazır videoların `video-tr\projekte`
+içindedir, önce onları kaydet.
 
 ## Lütfen dürüst kullan
 

@@ -1,12 +1,13 @@
 VST - Video Speech Translator
 =============================
 
-Start:   double-click "VST" in the Applications folder of your home folder
-Quit:    red close button at the top left of the window
+Start:   Mac: double-click "VST" in the Applications folder of your home folder
+         Windows: double-click "VST" on the desktop
+Quit:    close the window
 
 How to use it
 1. Choose the language under "Translate into". Then paste a YouTube link and
-   click "Get video", or drag an English video from your Mac into the window.
+   click "Get video", or drag an English video from your computer into the window.
 2. Wait until the text and the translation are ready.
 3. Check the translation and change it if something is wrong.
 4. Click "Create voice".
@@ -50,13 +51,14 @@ Slowing down the picture
   "Dub again" button. Untick it and dub again to undo it.
 
 Good to know
-- Everything runs on your Mac. After the installation, the internet is only
+- Everything runs on your computer. After the installation, the internet is only
   needed for YouTube links.
 - Only use videos you have the right to use.
 - If YouTube stops working, the app fetches the newest download tool by itself
   and tries again.
-- Keep the Mac plugged in and open while a video is being processed.
-- Close large programs while VST is working, it needs the memory (16 GB).
+- Keep a laptop plugged in and open while a video is being processed.
+- Close large programs while VST is working, it needs the memory. On Windows,
+  games and other AI programs also take up graphics memory.
 - Creating the voice takes the longest.
 - The app shows roughly when the video will be ready. At the start this is only
   a rough estimate.
@@ -69,11 +71,15 @@ Good to know
 If something doesn't work
 - Click "Continue" in the app. Finished parts are kept.
 - If the app doesn't start at all: look at app.log in this folder.
-- If something is missing: run install.sh again. Your videos are kept.
-- To check that everything works, run in Terminal:
+- If something is missing: run install.sh (Mac) or install.cmd (Windows)
+  again. Your videos are kept.
+- To check that everything works, run on a Mac in Terminal:
   ~/video-tr/env-app/bin/python ~/video-tr/app/selbsttest.py
+  or on Windows in PowerShell:
+  & "$HOME\video-tr\env-app\Scripts\python.exe" "$HOME\video-tr\app\selbsttest.py"
 
 Uninstall
-- Delete the folder "video-tr" in your home folder and the app "VST" in the
-  Applications folder of your home folder.
+- Delete the folder "video-tr" in your home folder. On a Mac, also delete the
+  app "VST" in the Applications folder of your home folder, on Windows the
+  two "VST" shortcuts (desktop and Start menu).
   Careful: your finished videos are in the folder "projekte", save them first.

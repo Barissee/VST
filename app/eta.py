@@ -2,7 +2,7 @@
 import threading
 import time
 
-from common import MODELS, read_json, write_json
+from common import MODELS, WINDOWS, read_json, write_json
 from sprachen import SPRACHEN
 
 FILE = MODELS / "tempo.json"
@@ -11,6 +11,9 @@ FILE = MODELS / "tempo.json"
 DEFAULTS = {"asr": 0.25, "tr": 0.025, "tts": 0.08, "mix": 0.03, "bild": 0.12}
 # Ladezeit, bevor die eigentliche Arbeit beginnt; wird ebenfalls gelernt
 LOAD = {"asr": 15.0, "tr": 20.0, "tts": 40.0}
+if WINDOWS:     # Startwerte fuer eine NVIDIA-Karte der RTX-Klasse
+    DEFAULTS = {"asr": 0.04, "tr": 0.015, "tts": 0.02, "mix": 0.02, "bild": 0.11}
+    LOAD = {"asr": 14.0, "tr": 12.0, "tts": 16.0}
 DOWNLOAD = 60.0     # erste Schaetzung; danach zaehlt nur das gemessene Tempo
 # Damit wird geschaetzt, solange der Text noch nicht bekannt ist
 CHARS_EN, CHARS_TR = 14.5, 21.0     # Zeichen je Videosekunde, tr mit dem Zuschlag je Satz

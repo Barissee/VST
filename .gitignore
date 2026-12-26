@@ -5,6 +5,7 @@ tools/
 python/
 env-app/
 env-tts/
+fenster/
 *.log
 __pycache__/
 *.pyc

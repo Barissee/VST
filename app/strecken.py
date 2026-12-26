@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from common import FFMPEG, FFPROBE, StepError, run_ff
+from common import FFMPEG, FFPROBE, WINDOWS, StepError, run_ff
 
 SR = 48000
 VOICE_SPEED = 1.15      # schneller soll die Stimme moeglichst nicht sprechen
@@ -123,8 +123,10 @@ def stretch_video(src, dst, tl, tmp, job=None, on_time=None):
     part = dst.with_name("tmp_" + dst.name)
     base = [FFMPEG, "-y", "-v", "error", "-i", src, "-map", "0:V:0", "-an", "-sn",
             "-/filter:v", script]
+    fast = (["h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "22", "-b:v", "0"] if WINDOWS
+            else ["h264_videotoolbox", "-q:v", "65"])
     try:
-        run_ff(base + ["-c:v", "h264_videotoolbox", "-q:v", "65", part], job, on_time)
+        run_ff(base + ["-c:v", *fast, part], job, on_time)
     except StepError:       # Hardware-Kodierer nicht verfuegbar
         run_ff(base + ["-c:v", "libx264", "-crf", "20", "-preset", "veryfast", part], job, on_time)
     part.replace(dst)

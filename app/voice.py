@@ -1,10 +1,14 @@
-"""Laesst die Saetze von einem eigenen Prozess sprechen und startet ihn bei Absturz neu."""
+"""Laesst die Saetze von eigenen Prozessen sprechen und startet sie bei Absturz neu.
+
+Der Mac nimmt einen Prozess. Unter Windows lastet einer die Grafikkarte kaum aus, deshalb
+arbeiten dort mehrere gleichzeitig, auch auf mehreren Karten.
+"""
 import json
 import math
 import subprocess
 import threading
 
-from common import APP, MODELS, NO_WINDOW, PY_TTS, StepError, worker_env
+from common import APP, MODELS, NO_WINDOW, PY_TTS, WINDOWS, StepError, worker_env
 
 MB_PER_WORKER = 4900    # gemessener Grafikspeicher je Prozess
 MB_RESERVE = 700        # bleibt fuer Windows und andere Programme frei
@@ -27,7 +31,24 @@ def plan_slots(free: list, n_items: int) -> list:
 
 
 def free_memory() -> list:
-    return []       # der Mac hat nur eine Grafikeinheit: ein Sprecher-Prozess
+    if not WINDOWS:
+        return []       # der Mac hat nur eine Grafikeinheit: ein Sprecher-Prozess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                             timeout=15, creationflags=NO_WINDOW, check=True).stdout
+        return [tuple(int(x) for x in line.split(",")) for line in out.strip().splitlines()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def best_card(need: int = 0) -> dict:
+    """Umgebung, die nur die Karte mit dem meisten freien Speicher zeigt. Auf der anderen laeuft
+    vielleicht gerade ein Spiel. Reichen dort need MB nicht, bleiben alle Karten sichtbar."""
+    free = max(free_memory(), key=lambda x: x[1], default=None)
+    if not free or free[1] < need:
+        return {}
+    return {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": str(free[0])}
 
 
 class Pool:
@@ -99,7 +120,7 @@ class Pool:
                     self.error = ("Der Speicher reicht nicht. Bitte andere große "
                                   "Programme schließen und noch einmal versuchen.")
                 elif hard:
-                    self.error = ("Die Stimme ist mehrmals abgestürzt. Bitte den Mac neu starten "
+                    self.error = ("Die Stimme ist mehrmals abgestürzt. Bitte den Computer neu starten "
                                   "und noch einmal versuchen.")
                 else:
                     self.error = "Stimme ist abgebrochen: " + (lines[-1][:300] if lines else str(code))
@@ -109,6 +130,9 @@ class Pool:
     def _serve(self, gpu, offline, log) -> int:
         env = worker_env(offline)
         env.update(TQDM_DISABLE="1")
+        if WINDOWS:
+            env.update(CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=str(gpu),
+                       OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
         item = None
         with open(log, "w", encoding="utf-8") as lf:
             proc = subprocess.Popen([PY_TTS, str(APP / "tts.py"), self.ref or "", self.lang],

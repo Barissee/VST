@@ -141,7 +141,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
         <p class="err" id="linkErr" role="alert" hidden></p>
       </form>
       <div id="drop">
-        <p>Oder ein englisches Video vom Mac hierher ziehen</p>
+        <p>Oder ein englisches Video vom Computer hierher ziehen</p>
         <button id="pick">Datei auswählen</button>
         <input type="file" id="file" accept="video/*,.mkv,.ts,.flv" hidden>
       </div>
@@ -279,12 +279,15 @@ function drawRun(p) {
 // Zwischen zwei Abfragen zaehlt die Zeit jede Sekunde weiter
 setInterval(() => { if (project && project.status === "laeuft") $("pEta").textContent = etaText(project, true); }, 1000);
 
-// ---- Auslastung des Mac, solange ein Video verarbeitet wird
+// ---- Auslastung des Computers, solange ein Video verarbeitet wird
 const SYS_N = 60, SYS_SEC = 2, sysLog = [];      // 60 Messungen alle 2 Sekunden = 2 Minuten
 const GB = n => (n / 2 ** 30).toLocaleString(SPRACHEN[lang], {maximumFractionDigits:n < 100 * 2 ** 30 ? 1 : 0});
 const TILES = [
   {name:"Prozessor (CPU)", part:d => d.cpu, value:d => pct(d.cpu)},
   {name:"Grafik (GPU)", part:d => d.gpu, value:d => pct(d.gpu)},
+  // Nur unter Windows: Der Mac hat keinen eigenen Grafikspeicher, die Kachel fehlt dort
+  {name:"Grafikspeicher", part:d => d.vram_total && 100 * d.vram_used / d.vram_total, value:d => GB(d.vram_used) + " GB",
+   note:d => tx("von {n} GB", {n:GB(d.vram_total)})},
   {name:"Arbeitsspeicher", part:d => d.ram_used && 100 * d.ram_used / d.ram_total, value:d => GB(d.ram_used) + " GB",
    note:d => d.ram_tight ? "⚠ " + tx("Speicher ist knapp") : tx("von {n} GB", {n:GB(d.ram_total)}), warn:d => d.ram_tight},
   {name:"Festplatte", meter:true, part:d => 100 * (1 - d.disk_free / d.disk_total), value:d => GB(d.disk_free) + " GB",
@@ -305,7 +308,7 @@ for (const t of TILES) {
 function drawSys() {
   const now = sysLog.at(-1); $("sys").hidden = !now;
   if (!now) return;
-  $("sys").setAttribute("aria-label", tx("Auslastung des Mac"));
+  $("sys").setAttribute("aria-label", tx("Auslastung des Computers"));
   const gap = SYS_N - sysLog.length, x = i => 100 * (i + gap) / (SYS_N - 1);     // neueste Messung steht rechts
   for (const t of TILES) {
     const el = t.el; el.hidden = t.part(now) == null;
@@ -332,6 +335,7 @@ function drawChip(d) {
   if ($("chip").hidden) return;
   const units = c.groups.map(g => ({part:"cpu", name:KERNE[g.kind] || g.kind, load:d.cores.slice(g.first, g.first + g.count)}));
   if (c.gpu_cores && d.gpu != null) units.push({part:"gpu", name:"GPU-Kerne", all:d.gpu, load:Array(c.gpu_cores).fill(d.gpu)});
+  (c.gpus || []).forEach((name, i) => units.push({part:"gpu", name, all:d.gpus[i], load:[d.gpus[i]]}));      // Windows: je Karte ein Feld
   units.push({part:"media", name:"Video-Einheit", load:[]});
   const key = lang + JSON.stringify([c, d.cores.length]);
   if (key !== chipKey) { chipKey = key;
@@ -401,7 +405,7 @@ const TEXTE = {
 "YouTube-Link":["YouTube bağlantısı","YouTube link"],
 "YouTube-Video":["YouTube videosu","YouTube video"],
 "Video holen":["Videoyu getir","Get video"],
-"Oder ein englisches Video vom Mac hierher ziehen":["Veya Mac'inden İngilizce bir videoyu buraya sürükle","Or drag an English video from your Mac here"],
+"Oder ein englisches Video vom Computer hierher ziehen":["Veya bilgisayarından İngilizce bir videoyu buraya sürükle","Or drag an English video from your computer here"],
 "Datei auswählen":["Dosya seç","Choose file"],
 "Stimme":["Ses","Voice"],
 "Text":["Metin","Text"],
@@ -476,10 +480,11 @@ const TEXTE = {
 "wartet":["bekliyor","idle"],
 "Kern {n}":["Çekirdek {n}","Core {n}"],
 "Alle GPU-Kerne zusammen: {v}":["Tüm GPU çekirdekleri birlikte: {v}","All GPU cores together: {v}"],
-"Auslastung des Mac":["Mac'in kullanımı","Mac usage"],
+"Auslastung des Computers":["Bilgisayarın kullanımı","Computer usage"],
 "Prozessor (CPU)":["İşlemci (CPU)","Processor (CPU)"],
 "Grafik (GPU)":["Grafik (GPU)","Graphics (GPU)"],
 "Arbeitsspeicher":["Bellek","Memory"],
+"Grafikspeicher":["Grafik belleği","Graphics memory"],
 "Festplatte":["Disk","Disk"],
 "von {n} GB":["toplam {n} GB","of {n} GB"],
 "frei von {n} GB":["boş, toplam {n} GB","free of {n} GB"],
@@ -499,6 +504,7 @@ const TEXTE = {
 "Ton wird herausgeholt":["Ses ayıklanıyor","Extracting audio"],
 "Spracherkennung":["Konuşma tanıma","Speech recognition"],
 "Spracherkennung wird geladen":["Konuşma tanıma yükleniyor","Loading speech recognition"],
+"Zeiten werden genau bestimmt":["Zamanlar belirleniyor","Determining exact times"],
 "Sprache wird erkannt":["Konuşma tanınıyor","Recognizing speech"],
 "Text erkannt":["Metin tanındı","Text recognized"],
 "Übersetzung wird vorbereitet":["Çeviri hazırlanıyor","Preparing translation"],
@@ -514,7 +520,7 @@ const TEXTE = {
 // Vom Server: Fehler
 "Projekt nicht gefunden":["Proje bulunamadı","Project not found"],
 "{name} ist abgebrochen: {e}":["{name} yarıda kaldı: {e}","{name} stopped: {e}"],
-"{name} ist fünfmal abgestürzt. Bitte den Mac neu starten und noch einmal versuchen.":["{name} beş kez çöktü. Lütfen Mac'i yeniden başlatıp tekrar dene.","{name} crashed five times. Please restart your Mac and try again."],
+"{name} ist fünfmal abgestürzt. Bitte den Computer neu starten und noch einmal versuchen.":["{name} beş kez çöktü. Lütfen bilgisayarı yeniden başlatıp tekrar dene.","{name} crashed five times. Please restart your computer and try again."],
 "Der Speicher reicht nicht. Bitte andere große Programme schließen und noch einmal versuchen.":["Bellek yetersiz. Lütfen diğer büyük programları kapatıp tekrar dene.","Not enough memory. Please close other large programs and try again."],
 "Dieses Video hat kein Bild oder keinen Ton.":["Bu videoda görüntü veya ses yok.","This video has no picture or no sound."],
 "Die Videodatei fehlt.":["Video dosyası eksik.","The video file is missing."],
@@ -544,12 +550,12 @@ const TEXTE = {
 "ffmpeg-Fehler: {e}":["ffmpeg hatası: {e}","ffmpeg error: {e}"],
 "Diese Datei kann nicht als Video gelesen werden.":["Bu dosya video olarak okunamıyor.","This file can't be read as a video."],
 "Ollama fehlt. Bitte die Installation noch einmal ausführen.":["Ollama eksik. Lütfen kurulumu yeniden çalıştır.","Ollama is missing. Please run the installation again."],
-"Ollama startet nicht. Bitte den Mac neu starten und noch einmal versuchen.":["Ollama başlamıyor. Lütfen Mac'i yeniden başlatıp tekrar dene.","Ollama won't start. Please restart your Mac and try again."],
+"Ollama startet nicht. Bitte den Computer neu starten und noch einmal versuchen.":["Ollama başlamıyor. Lütfen bilgisayarı yeniden başlatıp tekrar dene.","Ollama won't start. Please restart your computer and try again."],
 "Das Übersetzungsmodell fehlt. Bitte die Installation noch einmal ausführen.":["Çeviri modeli eksik. Lütfen kurulumu yeniden çalıştır.","The translation model is missing. Please run the installation again."],
 "Ollama-Fehler: {e}":["Ollama hatası: {e}","Ollama error: {e}"],
 "Ollama antwortet nicht: {e}":["Ollama yanıt vermiyor: {e}","Ollama is not responding: {e}"],
 "Die Stimme konnte nicht erzeugt werden.":["Ses oluşturulamadı.","The voice could not be created."],
-"Die Stimme ist mehrmals abgestürzt. Bitte den Mac neu starten und noch einmal versuchen.":["Ses birkaç kez çöktü. Lütfen Mac'i yeniden başlatıp tekrar dene.","The voice crashed several times. Please restart your Mac and try again."],
+"Die Stimme ist mehrmals abgestürzt. Bitte den Computer neu starten und noch einmal versuchen.":["Ses birkaç kez çöktü. Lütfen bilgisayarı yeniden başlatıp tekrar dene.","The voice crashed several times. Please restart your computer and try again."],
 "Dieses Video ist privat.":["Bu video gizli.","This video is private."],
 "Dieses Video ist nur für Kanalmitglieder.":["Bu video sadece kanal üyeleri için.","This video is for channel members only."],
 "Dieses Video hat eine Altersbeschränkung und kann nicht geladen werden.":["Bu videoda yaş sınırı var ve indirilemiyor.","This video is age-restricted and can't be downloaded."],

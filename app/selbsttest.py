@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from common import ROOT, VERSATZ, probe
+from common import NO_WINDOW, ROOT, VERSATZ, WINDOWS, probe
 from sprachen import STANDARD, files
 
 PORT = str(8799 + VERSATZ)
@@ -79,9 +79,14 @@ def run(folder):
 
 
 def main():
-    note(f"Chip: {value('sysctl', '-n', 'machdep.cpu.brand_string')}, "
-         f"macOS {platform.mac_ver()[0]}, "
-         f"RAM {int(value('sysctl', '-n', 'hw.memsize') or 0) // 2**30 if sys.platform == 'darwin' else '?'} GB")
+    if WINDOWS:
+        note(f"Windows {platform.version()}, Grafik: " + ", ".join(value(
+            "nvidia-smi", "--query-gpu=name,memory.total,memory.free,driver_version",
+            "--format=csv,noheader").splitlines()))
+    else:
+        note(f"Chip: {value('sysctl', '-n', 'machdep.cpu.brand_string')}, "
+             f"macOS {platform.mac_ver()[0]}, "
+             f"RAM {int(value('sysctl', '-n', 'hw.memsize') or 0) // 2**30 if sys.platform == 'darwin' else '?'} GB")
     folder = Path(tempfile.mkdtemp(prefix="video-tr-test-"))
     env = dict(os.environ, VIDEOTR_PORT=PORT, VIDEOTR_PROJEKTE=str(folder), PYTHONUTF8="1")
     server_log = folder / "server.log"
@@ -89,7 +94,7 @@ def main():
     with open(server_log, "w", encoding="utf-8") as lf:
         start = os.environ.get("VIDEOTR_SERVER", "server.py")
         srv = subprocess.Popen([sys.executable, start], cwd=str(ROOT / "app"), env=env,
-                               stdin=subprocess.DEVNULL, stdout=lf, stderr=lf)
+                               stdin=subprocess.DEVNULL, stdout=lf, stderr=lf, creationflags=NO_WINDOW)
         try:
             for _ in range(240):
                 try:

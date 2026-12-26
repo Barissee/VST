@@ -1,4 +1,5 @@
 """Lokaler Server der App. Hoert nur auf 127.0.0.1."""
+import ctypes
 import hashlib
 import json
 import os
@@ -20,15 +21,19 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import ClientDisconnect
 
 import mix
-import monitor
 import sprachen
 import strecken
 import translate
 import voice
 import youtube
-from common import (APP, FFMPEG, MODELS, NO_WINDOW, PROJECTS, PY_APP, VERSATZ,
+from common import (APP, FFMPEG, MODELS, NO_WINDOW, PROJECTS, PY_APP, VERSATZ, WINDOWS,
                     Cancelled, Job, StepError, probe, read_json, run_ff, worker_env, write_json)
 from eta import CHARS_EN, CHARS_TR, Eta, speech
+
+if WINDOWS:
+    import monitor_win as monitor
+else:
+    import monitor
 
 PORT = int(os.environ.get("VIDEOTR_PORT") or 8765 + VERSATZ)
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -115,7 +120,7 @@ def run_worker(pid, py, script, args, name, on_progress):
         seen.append(error)
         if error and seen.count(error) >= 3:
             raise StepError(f"{name} ist abgebrochen: {error}")
-    raise StepError(f"{name} ist fünfmal abgestürzt. Bitte den Mac neu starten und "
+    raise StepError(f"{name} ist fünfmal abgestürzt. Bitte den Computer neu starten und "
                     "noch einmal versuchen.")
 
 
@@ -496,8 +501,24 @@ def worker_loop():
                 wach.wait()
 
 
+class WachWindows:
+    """Gilt fuer den Thread, der es anlegt; gleiche Bedienung wie der Prozess auf dem Mac."""
+    DAUERHAFT, SYSTEM = 0x80000000, 0x1
+
+    def __init__(self):
+        ctypes.windll.kernel32.SetThreadExecutionState(self.DAUERHAFT | self.SYSTEM)
+
+    def kill(self):
+        ctypes.windll.kernel32.SetThreadExecutionState(self.DAUERHAFT)
+
+    def wait(self):
+        pass
+
+
 def keep_awake():
-    """Der Mac soll waehrend der Arbeit nicht einschlafen."""
+    """Der Computer soll waehrend der Arbeit nicht einschlafen."""
+    if WINDOWS:
+        return WachWindows()
     try:
         return subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
     except OSError:
@@ -830,7 +851,10 @@ def delete(pid: str):
 
 @app.post("/api/projects/{pid}/folder")
 def open_folder(pid: str):
-    subprocess.Popen(["open", str(pdir(pid))])
+    if WINDOWS:
+        os.startfile(pdir(pid))
+    else:
+        subprocess.Popen(["open", str(pdir(pid))])
     return {"ok": True}
 
 

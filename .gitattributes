@@ -1,0 +1,8 @@
+# The same line endings everywhere: bash needs LF, cmd needs CRLF
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.icns binary
+*.ico binary
+*.mp4 binary
