@@ -2,7 +2,7 @@
 
 # VST – Video Speech Translator
 
-**Watch English videos in Turkish, German, Spanish and 18 other languages.** VST is an app
+**Watch English videos in Turkish, German, Spanish and 21 other languages.** VST is an app
 for Mac and Windows that listens to an English video, translates it and speaks the translation.
 Everything is processed on your own computer: no subscription, no cloud.
 
