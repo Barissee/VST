@@ -1,7 +1,7 @@
 """Schritt 4: uebersetzten Text sprechen (laeuft in env-tts).
 
 Aufruf: tts.py <stimmprobe.wav oder ""> <Sprache>
-Danach je Zeile auf stdin ein Satz {"out": wav, "text": str}; Antwort "@@fertig".
+Danach je Zeile auf stdin ein Satz {"out": wav, "text": str, "ref": stimmprobe}; Antwort "@@fertig".
 """
 import json
 import os
@@ -70,11 +70,20 @@ def main():
 
     model = ChatterboxMultilingualTTS.from_pretrained(device=device)
     sr = model.sr
+    voices = {}
+
+    def use(sample):
+        """Stimme fuer den naechsten Satz; jede Stimmprobe wird nur einmal berechnet."""
+        if sample not in voices:
+            model.prepare_conditionals(sample, exaggeration=kw["exaggeration"])
+            voices[sample] = model.conds
+        model.conds = voices[sample]
+
     # Stimmprobe ist in einer anderen Sprache: cfg_weight 0 verhindert, dass der Akzent mitkommt
     kw = {"cfg_weight": 0.0, "exaggeration": 0.5, "temperature": 0.7}
+    voices[""] = model.conds       # Standardstimme
     try:
-        if ref:
-            model.prepare_conditionals(ref, exaggeration=kw["exaggeration"])
+        use(ref)
         if device == "mps" and tts_schnell.beschleunigen(model):
             print("Sprachmodell: MLX", file=sys.stderr, flush=True)
         if device == "mps":     # Probesatz: klappt Metal hier wirklich?
@@ -89,13 +98,13 @@ def main():
         tts_schnell.install()       # wieder der Weg ueber PyTorch
         torch.mps.empty_cache()
         model = ChatterboxMultilingualTTS.from_pretrained(device=device)
-        if ref:
-            model.prepare_conditionals(ref, exaggeration=kw["exaggeration"])
+        voices = {"": model.conds}
     print("Geraet:", device, file=sys.stderr, flush=True)
     say("bereit")
 
     for line in sys.stdin:
         it = json.loads(line)
+        use(it.get("ref", ref))
         x = np.concatenate([speak(model, t, sr, kw, lang) for t in chunks(it["text"], lang)])
         if not len(x):
             x = np.zeros(int(sr * 0.2), np.float32)

@@ -108,8 +108,9 @@ video.split::-webkit-media-controls-mute-button, video.split::-webkit-media-cont
 #pRun .eta { font-size:18px; font-weight:600; font-variant-numeric:tabular-nums }
 video { width:100%; max-height:56vh; background:#000; border-radius:8px; display:block }
 .err { color:var(--bad) } .warn { color:var(--warn) }
-.seg { display:grid; grid-template-columns:86px minmax(0,1fr) minmax(0,1.15fr); gap:14px; padding:12px 0; border-top:1px solid var(--line) }
+.seg { display:grid; grid-template-columns:104px minmax(0,1fr) minmax(0,1.15fr); gap:14px; padding:12px 0; border-top:1px solid var(--line) }
 .seg .time { font-variant-numeric:tabular-nums; padding:4px 6px; align-self:start; font-size:13px }
+.seg .who { font-size:12px; padding:3px 4px; margin-top:6px; width:100% }
 .seg p { margin:0; padding-top:4px }
 textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9px; border-radius:8px;
   border:1px solid var(--line); background:var(--bg); color:var(--text) }
@@ -150,7 +151,7 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
         <div class="opts">
           <label><span>Übersetzen in</span><select id="nLang"></select></label>
           <label><span>Stimme</span><select id="nVoice">
-            <option value="original">Stimme aus dem Video nachmachen</option>
+            <option value="original">Stimmen aus dem Video nachmachen</option>
             <option value="standard">Standardstimme</option></select></label>
         </div>
         <label class="check"><input type="checkbox" id="nSlow"> Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.</label>
@@ -198,11 +199,13 @@ textarea { font:inherit; width:100%; resize:none; overflow:hidden; padding:6px 9
         <h3 id="dubTitle"></h3>
         <div class="opts">
           <label><span>Stimme</span><select id="oVoice">
-            <option value="original">Stimme aus dem Video nachmachen</option>
+            <option value="original">Stimmen aus dem Video nachmachen</option>
             <option value="standard">Standardstimme</option>
             <option value="eigene">Eigene Stimmprobe</option></select></label>
+          <label id="spRow"><span>Sprecher</span><select id="oSp"></select></label>
         </div>
         <label class="check"><input type="checkbox" id="oSlow"> Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.</label>
+        <p class="mute" id="spInfo" hidden></p>
         <p id="ownRow" hidden><button id="ownPick">Stimmprobe auswählen</button> <span class="mute" id="ownInfo"></span>
           <input type="file" id="ownFile" accept="audio/*,video/*" hidden></p>
         <p><button class="main" id="dub"></button></p>
@@ -409,7 +412,16 @@ const TEXTE = {
 "Datei auswählen":["Dosya seç","Choose file"],
 "Stimme":["Ses","Voice"],
 "Text":["Metin","Text"],
-"Stimme aus dem Video nachmachen":["Videodaki sesi taklit et","Imitate the voice from the video"],
+"Stimmen aus dem Video nachmachen":["Videodaki sesleri taklit et","Imitate the voices from the video"],
+"Sprecher":["Konuşmacılar","Speakers"],
+"Automatisch erkennen":["Otomatik tanı","Detect automatically"],
+"Alle dieselbe Stimme":["Hepsi aynı ses","Same voice for everyone"],
+"{n} Sprecher":["{n} konuşmacı","{n} speakers"],
+"Sprecher {n}":["Kişi {n}","Speaker {n}"],
+"Sprecher ab {at}":["{at} itibarıyla konuşmacı","Speaker from {at}"],
+"Sprecher werden unterschieden":["Konuşmacılar ayırt ediliyor","Telling speakers apart"],
+"Jeder Sprecher bekommt seine eigene Stimme. Stimmt es bei einem Satz nicht, unten beim Text ändern.":["Her konuşmacı kendi sesini alır. Bir cümlede yanlışsa aşağıdaki metinde değiştir.","Each speaker gets their own voice. If a sentence is wrong, change it in the text below."],
+"Die Sprecher werden beim Vertonen erkannt.":["Konuşmacılar seslendirme sırasında tanınır.","Speakers are detected while dubbing."],
 "Standardstimme":["Standart ses","Standard voice"],
 "Eigene Stimmprobe":["Kendi ses örneğin","Your own voice sample"],
 "Bild an schnellen Stellen verlangsamen. Die Stimme klingt ruhiger und passt besser, das Video wird länger.":["Hızlı yerlerde görüntüyü yavaşlat. Ses daha sakin ve daha uyumlu olur, video uzar.","Slow the picture down in fast passages. The voice sounds calmer and fits better, but the video gets longer."],
@@ -606,10 +618,16 @@ function drawZiele() {
   for (const id of ["nLang", "oLang"]) { const el = $(id), v = el.value;
     el.replaceChildren(...names.map(([c, n]) => new Option(n, c))); if (v) el.value = v; }
 }
+function drawAnzahl() {
+  const el = $("oSp"), v = el.value;
+  el.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map(n => new Option(
+    n > 1 ? tx("{n} Sprecher", {n}) : tx(n ? "Alle dieselbe Stimme" : "Automatisch erkennen"), n)));
+  if (v) el.value = v;
+}
 function setLang(l) {
   lang = l; document.documentElement.lang = l; $("lang").value = l;
   for (const [n, full, s] of FEST) n.nodeValue = full.replace(s, () => tx(s));
-  drawZiele();
+  drawZiele(); drawAnzahl();
 }
 setLang(lang);
 $("lang").onchange = act(async () => {
@@ -707,7 +725,12 @@ function draw(p) {
   $("pLang").hidden = busy(p) || !p.segments.length;
   if (first || p.options.lang !== zielVon) $("oLang").value = zielVon = p.options.lang;
   $("langGo").disabled = $("oLang").value === p.options.lang;
-  if (first) { $("oVoice").value = p.options.voice; $("oSlow").checked = p.options.slow; setVol(p.options); }
+  if (first) { $("oVoice").value = p.options.voice; $("oSlow").checked = p.options.slow; $("oSp").value = p.options.speakers; setVol(p.options); }
+  const wer = new Set(p.segments.map(s => s.sp).filter(Boolean)).size, original = $("oVoice").value === "original";
+  $("spRow").hidden = !original;
+  $("spInfo").hidden = !original || p.options.speakers === 1 || wer === 1;
+  $("spInfo").textContent = wer ? tx("{n} Sprecher", {n:wer}) + ". " + tx("Jeder Sprecher bekommt seine eigene Stimme. Stimmt es bei einem Satz nicht, unten beim Text ändern.")
+    : tx("Die Sprecher werden beim Vertonen erkannt.");
   $("ownRow").hidden = $("oVoice").value !== "eigene";
   $("ownInfo").textContent = tx(p.has_own_voice ? "Stimmprobe ist gespeichert." : "Etwa 10 Sekunden, nur eine Person, ohne Musik.");
 
@@ -738,8 +761,9 @@ function draw(p) {
 
 function drawSegs(p) {
   $("pSegs").hidden = !p.segments.length;
-  const key = JSON.stringify([p.options.lang, busy(p), p.has_video, p.segments.map(s => [s.id, s.speed, s.lag, s.at, busy(p) ? s.tr : 0])]);
+  const key = JSON.stringify([p.options.lang, busy(p), p.has_video, p.segments.map(s => [s.id, s.speed, s.lag, s.at, s.sp, busy(p) ? s.tr : 0])]);
   if (key === segKey) return; segKey = key;
+  const wer = Math.max(...p.segments.map(s => s.sp || 0), 0);
   $("segs").replaceChildren(...p.segments.map(s => {
     const row = document.createElement("div"); row.className = "seg";
     const at = p.has_video && !busy(p) ? s.at ?? s.start : s.start;     // Zeit im gezeigten Video
@@ -753,7 +777,13 @@ function drawSegs(p) {
     box.append(ta);
     if (s.speed >= 1.3 || s.lag > 1.5) { const w = document.createElement("small"); w.className = "warn";
       w.textContent = tx("Zu lang für diese Stelle, wird schnell gesprochen. Kürzerer Text klingt besser."); box.append(w); }
-    row.append(t, en, box); return row;
+    const links = document.createElement("div"); links.append(t);
+    if (wer > 1 && s.sp) { const w = document.createElement("select"); w.className = "who"; w.disabled = busy(p);
+      w.append(...Array.from({length:wer}, (_, i) => new Option(tx("Sprecher {n}", {n:i + 1}), i + 1))); w.value = s.sp;
+      w.setAttribute("aria-label", tx("Sprecher ab {at}", {at:clock(at)}));
+      w.onchange = act(async () => { await flush(); await api(`projects/${p.id}/speakers`, "PUT", {[s.id]:+w.value}); });
+      links.append(w); }
+    row.append(links, en, box); return row;
   }));
   requestAnimationFrame(() => $("segs").querySelectorAll("textarea").forEach(grow));
 }
@@ -845,9 +875,9 @@ $("del").onclick = act(async () => {
   $("player").removeAttribute("src"); $("player").load(); videoKey = "";
   await new Promise(r => setTimeout(r, 300));
   await api("projects/" + id, "DELETE"); await open(null); });
-const saveDub = act(() => api(`projects/${current}/options`, "PUT", {voice:$("oVoice").value, slow:$("oSlow").checked}));
+const saveDub = act(() => api(`projects/${current}/options`, "PUT", {voice:$("oVoice").value, slow:$("oSlow").checked, speakers:+$("oSp").value}).then(refresh));
 $("oVoice").onchange = () => { $("ownRow").hidden = $("oVoice").value !== "eigene"; saveDub(); };
-$("oSlow").onchange = saveDub;
+$("oSlow").onchange = $("oSp").onchange = saveDub;
 $("ownPick").onclick = () => $("ownFile").click();
 $("ownFile").onchange = act(async e => { const f = e.target.files[0]; if (!f) return; e.target.value = "";
   $("ownInfo").textContent = tx("Wird übernommen");
@@ -857,7 +887,7 @@ $("langGo").onclick = act(async () => { await flush();
   await api(`projects/${current}/language`, "POST", {lang:$("oLang").value});
   await refresh(); });
 $("dub").onclick = act(async () => { await flush();
-  await api(`projects/${current}/start`, "POST", {what:"dub", options:{voice:$("oVoice").value, slow:$("oSlow").checked}});
+  await api(`projects/${current}/start`, "POST", {what:"dub", options:{voice:$("oVoice").value, slow:$("oSlow").checked, speakers:+$("oSp").value}});
   await refresh(); });
 addEventListener("beforeunload", () => { if (Object.keys(dirty).length && current)
   fetch(`/api/projects/${current}/segments`, {method:"PUT", keepalive:true, body:JSON.stringify(dirty),

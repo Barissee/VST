@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import numpy as np
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -22,12 +23,14 @@ from starlette.requests import ClientDisconnect
 
 import mix
 import sprachen
+import sprecher
 import strecken
 import translate
 import voice
 import youtube
-from common import (APP, FFMPEG, MODELS, NO_WINDOW, PROJECTS, PY_APP, VERSATZ, WINDOWS,
-                    Cancelled, Job, StepError, probe, read_json, run_ff, worker_env, write_json)
+from common import (APP, FFMPEG, MODELS, NO_WINDOW, PROJECTS, PY_APP, PY_TTS, VERSATZ,
+                    WINDOWS, Cancelled, Job, StepError, probe, read_json, run_ff, worker_env,
+                    write_json)
 from eta import CHARS_EN, CHARS_TR, Eta, speech
 
 if WINDOWS:
@@ -42,7 +45,8 @@ AUDIO_EXT = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
 BUSY = {"wartet", "laeuft"}
 # Lautstaerken in Prozent. Original aus, damit sich die Stimmen nicht ueberlagern
 DEFAULT_OPTIONS = {"voice": "original", "auto": False, "vol_orig": 0, "vol_tr": 100,
-                   "slow": False, "lang": sprachen.STANDARD}
+                   "slow": False, "lang": sprachen.STANDARD,
+                   "speakers": 0}       # 0 = selbst herausfinden, 1 = alle dieselbe Stimme
 
 lock = threading.RLock()
 jobs: "queue.Queue[tuple[str, str]]" = queue.Queue()
@@ -65,7 +69,8 @@ def pdir(pid: str) -> Path:
 def load(pid):
     with lock:
         p = read_json(PROJECTS / pid / "projekt.json")
-    p["options"] = {**DEFAULT_OPTIONS, **{k: v for k, v in p["options"].items()
+    # Aeltere Projekte behalten ihre eine Stimme, bis man es umstellt
+    p["options"] = {**DEFAULT_OPTIONS, "speakers": 1, **{k: v for k, v in p["options"].items()
                                           if k in DEFAULT_OPTIONS}}
     return p
 
@@ -259,6 +264,8 @@ def step_text(pid):
     segs = load_segs(pid)
     if not segs:
         raise StepError("In diesem Video wurde keine Sprache gefunden.")
+    if needs_speakers(load(pid)["options"], segs):
+        find_speakers(pid, segs)
 
     def save():
         with lock:
@@ -280,16 +287,52 @@ def step_text(pid):
     save_texts(d, segs, load(pid)["options"]["lang"])
 
 
-def make_reference(pid, segs) -> Path:
-    """Sucht 8-14 Sekunden moeglichst durchgehende Sprache als Stimmprobe."""
-    ref = PROJECTS / pid / "arbeit" / "stimmprobe.wav"
-    if ref.exists():
-        return ref
+def needs_speakers(opts, segs) -> bool:
+    return opts["voice"] == "original" and opts["speakers"] != 1 and not all(s.get("sp") for s in segs)
+
+
+def find_speakers(pid, segs):
+    """Wer spricht welchen Satz? Das Ergebnis steht danach als "sp" bei den Saetzen."""
+    work = PROJECTS / pid / "arbeit"
+    show = shower(pid)
+    show("Sprecher werden unterschieden")
+    run_worker(pid, PY_TTS, "sprecher.py", [work / "original.wav", segs_path(pid), work / "sprecher.npz"],
+               "Sprecher", lambda p, msg, _chars: show(msg))
+    set_speakers(pid, segs, load(pid)["options"]["speakers"])
+
+
+def set_speakers(pid, segs, count) -> bool:
+    """Teilt die Saetze neu auf. Geht sofort, wenn die Stimmen schon verglichen wurden."""
+    file = PROJECTS / pid / "arbeit" / "sprecher.npz"
+    if count == 1:
+        for s in segs:
+            s.pop("sp", None)
+    elif file.exists():
+        with np.load(file) as data:
+            same = data["ids"].tolist() == [s["id"] for s in segs]
+            groups = sprecher.gruppen(data["x"], segs, count) if same else []
+        if not same:
+            return False
+        for s, g in zip(segs, groups):
+            s["sp"] = g
+    else:
+        return False
+    with lock:
+        write_json(segs_path(pid), segs)
+    return True
+
+
+def best_part(segs, who=None):
+    """Sucht 8-14 Sekunden moeglichst durchgehende Sprache. Gibt (Beginn, Dauer, Saetze) zurueck."""
     best, best_score = None, -1.0
     for i in range(len(segs)):
+        if who is not None and segs[i].get("sp") != who:
+            continue
         speech = 0.0
         for j in range(i, len(segs)):
             if j > i and segs[j]["start"] - segs[j - 1]["end"] > 0.6:
+                break
+            if who is not None and segs[j].get("sp") != who:
                 break
             length = segs[j]["end"] - segs[i]["start"]
             if length > 14 and j > i:
@@ -297,13 +340,62 @@ def make_reference(pid, segs) -> Path:
             speech += segs[j]["end"] - segs[j]["start"]
             score = min(length, 10) / 10 + speech / max(length, 0.1)
             if score > best_score:
-                best, best_score = (segs[i]["start"], min(length, 14)), score
+                best, best_score = (segs[i]["start"], min(length, 14), segs[i:j + 1]), score
+    return best
+
+
+def cut_sample(pid, parts, ref) -> Path:
+    """Schneidet die Stimmprobe aus einem oder mehreren Stuecken (Beginn, Dauer) zusammen."""
+    if not ref.exists():
+        pick = "+".join(f"between(t,{a:.3f},{a + n:.3f})" for a, n in parts)
+        tmp = ref.with_name("neu_" + ref.name)
+        run_ff([FFMPEG, "-y", "-v", "error", "-i", PROJECTS / pid / "arbeit" / "original.wav",
+                "-af", f"aselect='{pick}',asetpts=N/SR/TB", "-ac", "1", "-ar", 24000, tmp], job_of(pid))
+        tmp.replace(ref)
+    return ref
+
+
+def make_reference(pid, segs) -> Path:
+    """Eine Stimmprobe fuer das ganze Video."""
+    ref = PROJECTS / pid / "arbeit" / "stimmprobe.wav"
+    if ref.exists():
+        return ref
+    best = best_part(segs)
     if best is None or best[1] < 3:
         raise StepError("Für das Nachmachen der Stimme gibt es zu wenig Sprache. "
                         "Bitte die Standardstimme wählen.")
-    run_ff([FFMPEG, "-y", "-v", "error", "-ss", best[0], "-t", best[1],
-            "-i", PROJECTS / pid / "arbeit" / "original.wav", "-ac", "1", "-ar", 24000, ref])
-    return ref
+    return cut_sample(pid, [best[:2]], ref)
+
+
+def make_references(pid, segs) -> dict:
+    """Sprecher -> Stimmprobe. Ohne erkannte Sprecher gibt es nur None fuer alle."""
+    who = sorted({s["sp"] for s in segs if s.get("sp")})
+    if len(who) < 2:
+        return dict.fromkeys([None, *who], make_reference(pid, segs))
+    whole, out, poor = best_part(segs), {}, []
+    for w in who:
+        if whole[1] >= 3 and all(s.get("sp") == w for s in whole[2]):
+            out[w] = make_reference(pid, segs)      # schon gesprochene Saetze bleiben gueltig
+            continue
+        best = best_part(segs, w)
+        parts = [best[:2]]
+        if best[1] < 6:     # spricht nie lange am Stueck: die laengsten Saetze zusammennehmen
+            mine = sorted((s for s in segs if s.get("sp") == w), key=lambda s: s["start"] - s["end"])
+            parts, length = [], 0.0
+            for s in mine:
+                if length < 10:
+                    parts.append((s["start"], min(s["end"] - s["start"], 14)))
+                    length += parts[-1][1]
+            parts.sort()
+        if sum(n for _, n in parts) < 3:
+            poor.append(w)
+            continue
+        key = hashlib.sha256(repr([(round(a, 3), round(n, 3)) for a, n in parts]).encode())
+        out[w] = cut_sample(pid, parts, PROJECTS / pid / "arbeit" / f"stimmprobe-{key.hexdigest()[:10]}.wav")
+    main = max(out, key=lambda w: sum(s["end"] - s["start"] for s in segs if s.get("sp") == w),
+               default=None)
+    fallback = out[main] if out else make_reference(pid, segs)
+    return {**out, **dict.fromkeys([None, *poor], fallback)}
 
 
 def save_texts(d, segs, lang):
@@ -312,7 +404,7 @@ def save_texts(d, segs, lang):
                         for s in segs], lang)
 
 
-def speak_all(pid, ref, lang, todo):
+def speak_all(pid, lang, todo):
     eta, show, guard = etas[pid], shower(pid), threading.Lock()
     total = speech((i["text"] for i in todo), lang)
     done = {"n": 0, "chars": 0}
@@ -334,7 +426,7 @@ def speak_all(pid, ref, lang, todo):
             eta.tick(done["chars"])
             update()
 
-    voice.Pool(todo, str(ref) if ref else None, lang, PROJECTS / pid,
+    voice.Pool(todo, lang, PROJECTS / pid,
                lambda: bool(cancel_flags.get(pid)), procs_of(pid), on_ready, on_item).run()
     check_cancel(pid)
     eta.finish()
@@ -373,18 +465,21 @@ def step_dub(pid):
     opts, lang = p["options"], p["options"]["lang"]
     names = sprachen.files(lang)
     all_segs = load_segs(pid)
-    segs = [s for s in all_segs if s["tr"].strip()]
-    if not segs:
+    if not any(s["tr"].strip() for s in all_segs):
         raise StepError("Es gibt keinen übersetzten Text zum Sprechen.")
     patch(pid, msg="Stimme wird vorbereitet")
-    ref = None
+    if needs_speakers(opts, all_segs):
+        find_speakers(pid, all_segs)
+    segs = [s for s in all_segs if s["tr"].strip()]
+    refs = {None: None}
     if opts["voice"] == "original":
-        ref = make_reference(pid, all_segs)
+        refs = make_references(pid, all_segs)
     elif opts["voice"] == "eigene":
-        ref = work / "eigene.wav"
-        if not ref.exists():
+        refs = {None: work / "eigene.wav"}
+        if not refs[None].exists():
             raise StepError("Es wurde keine eigene Stimmprobe hochgeladen.")
-    voice_id = hashlib.sha256(ref.read_bytes()).hexdigest()[:16] if ref else "standard"
+    voice_ids = {r: hashlib.sha256(r.read_bytes()).hexdigest()[:16] if r else "standard"
+                 for r in refs.values()}
 
     # Schon gesprochene, unveraenderte Saetze werden wiederverwendet
     clip_dir = work / "saetze"
@@ -392,14 +487,16 @@ def step_dub(pid):
     items, clips = [], []
     for s in segs:
         text = " ".join(s["tr"].split())
+        ref = refs.get(s.get("sp"), refs[None])
+        voice_id = voice_ids[ref]
         kind = voice_id if lang == sprachen.STANDARD else f"{lang}|{voice_id}"
         key = hashlib.sha256(f"v1|{kind}|{text}".encode()).hexdigest()[:24]
         clips.append(clip_dir / f"{key}.wav")
-        items.append({"out": str(clips[-1]), "text": text})
+        items.append({"out": str(clips[-1]), "text": text, "ref": str(ref or "")})
     todo = list({i["out"]: i for i in items if not Path(i["out"]).exists()}.values())
     etas[pid].expect("tts", speech((i["text"] for i in todo), lang))
     if todo:
-        speak_all(pid, ref, lang, todo)
+        speak_all(pid, lang, todo)
     check_cancel(pid)
 
     duration = probe(source_of(pid))["duration"]
@@ -668,6 +765,8 @@ def clean_options(new, old=None):
         if isinstance(o[k], bool) or not isinstance(o[k], (int, float)) or not 0 <= o[k] <= 100:
             raise HTTPException(400, "Ungültige Lautstärke")
         o[k] = round(o[k])
+    if type(o["speakers"]) is not int or not 0 <= o["speakers"] <= sprecher.HOECHSTENS:
+        raise HTTPException(400, "Ungültige Daten")
     o["auto"], o["slow"] = bool(o["auto"]), bool(o["slow"])
     return o
 
@@ -694,6 +793,37 @@ async def put_settings(request: Request):
     return new
 
 
+def change_options(pid, new):
+    with lock:
+        old = load(pid)["options"]
+        patch(pid, options=new)
+        if new["speakers"] != old["speakers"]:
+            segs = load_segs(pid)
+            if segs and not set_speakers(pid, segs, new["speakers"]):
+                for s in segs:      # noch nicht verglichen: beim naechsten Vertonen
+                    s.pop("sp", None)
+                write_json(segs_path(pid), segs)
+
+
+@app.put("/api/projects/{pid}/speakers")
+async def put_speakers(pid: str, request: Request):
+    """Von Hand berichtigen, wer einen Satz spricht: {Satz: Sprecher}."""
+    pdir(pid)
+    body = await request.json()
+    if not isinstance(body, dict) or not all(
+            type(v) is int and 1 <= v <= sprecher.HOECHSTENS for v in body.values()):
+        raise HTTPException(400, "Ungültige Daten")
+    with lock:
+        if load(pid)["status"] in BUSY:
+            raise HTTPException(409, "Dieses Projekt läuft gerade.")
+        segs = load_segs(pid)
+        for s in segs:
+            if s.get("sp") and str(s["id"]) in body:
+                s["sp"] = body[str(s["id"])]
+        write_json(segs_path(pid), segs)
+    return {"ok": True}
+
+
 @app.put("/api/projects/{pid}/options")
 async def put_options(pid: str, request: Request):
     """Stimme und Tempo fuer das naechste Vertonen merken, ohne es zu starten."""
@@ -705,8 +835,8 @@ async def put_options(pid: str, request: Request):
         p = load(pid)
         if p["status"] in BUSY:
             raise HTTPException(409, "Dieses Projekt läuft gerade.")
-        new = {k: v for k, v in body.items() if k in ("voice", "slow")}
-        patch(pid, options=clean_options(new, p["options"]))
+        new = {k: v for k, v in body.items() if k in ("voice", "slow", "speakers")}
+        change_options(pid, clean_options(new, p["options"]))
     return {"ok": True}
 
 
@@ -764,7 +894,7 @@ async def start(pid: str, request: Request):
         raise HTTPException(409, "Dieses Projekt läuft schon.")
     if "options" in body:
         old = load(pid)["options"]       # die Sprache wechselt nur ueber /language
-        patch(pid, options={**clean_options(body["options"], old), "lang": old["lang"]})
+        change_options(pid, {**clean_options(body["options"], old), "lang": old["lang"]})
     enqueue(pid, what)
     return load(pid)
 
