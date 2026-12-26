@@ -8,7 +8,9 @@ abonelik yok, bulut yok.
 
 [English](README.md)
 
-![VST bir video üzerinde çalışırken](docs/screenshot.jpg)
+| Windows | Mac |
+|---|---|
+| ![VST, Windows'ta bir video üzerinde çalışırken](docs/screenshot-windows.tr.jpg) | ![VST, Mac'te bir video üzerinde çalışırken](docs/screenshot.jpg) |
 
 ## Neler yapar
 

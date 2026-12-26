@@ -8,7 +8,9 @@ Everything is processed on your own computer: no subscription, no cloud.
 
 [Türkçe](README.tr.md)
 
-![VST while it is working on a video](docs/screenshot.jpg)
+| Windows | Mac |
+|---|---|
+| ![VST on Windows while it is working on a video](docs/screenshot-windows.jpg) | ![VST on a Mac while it is working on a video](docs/screenshot.jpg) |
 
 ## What it does
 
