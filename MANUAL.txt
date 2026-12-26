@@ -30,8 +30,16 @@ Languages
   left.
 
 Voice
-- Imitate the voice from the video: if several people speak, they all get the
-  same voice.
+- Imitate the voices from the video: VST detects who is speaking and imitates
+  each voice separately (up to 6 speakers).
+- If the speaker of a sentence is wrong: choose the right one below the time in
+  the text and click "Dub again".
+- If VST finds too many or too few speakers: choose the number under
+  "Speakers", or "Same voice for everyone".
+- Older videos keep their single voice until you change "Speakers" and dub
+  again.
+- Someone who speaks for less than about 4 seconds gets no voice of their own.
+  VST can mix up similar voices.
 - Standard voice: always the same.
 - Your own voice sample: a recording of about 10 seconds, one person, no music.
   Only use voices you have permission to use.

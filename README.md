@@ -17,7 +17,8 @@ Everything is processed on your own computer: no subscription, no cloud.
 - Takes a YouTube link or a video file from your computer
 - Recognizes the speech, translates it and creates a new voice
 - Lets you check and correct the translation before the voice is made
-- Uses a voice similar to the original, a standard voice or your own sample
+- Tells up to 6 speakers apart and gives each one a voice similar to their own
+- Can also use a standard voice or your own sample
 - Can slow down the picture where the translated sentence needs more time
 - Saves the video with both sound tracks and translated subtitles
 - Keeps several languages per video, so you can switch between them
@@ -106,6 +107,7 @@ To check that everything works, run this in PowerShell:
 | Speech recognition | Whisper large-v3 (Mac: MLX, Windows: WhisperX) | `app/asr.py` |
 | Translation | TranslateGemma 12B, on Windows also 27B (Ollama) | `app/translate.py` |
 | New voice | Chatterbox Multilingual | `app/tts.py`, `app/voice.py` |
+| Telling speakers apart | CAMPPlus (part of Chatterbox) | `app/sprecher.py` |
 | Languages | | `app/sprachen.py` |
 | Picture and sound | FFmpeg | `app/strecken.py`, `app/mix.py` |
 | Server and interface | FastAPI, one HTML page | `app/server.py`, `app/index.html` |

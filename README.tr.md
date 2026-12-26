@@ -17,7 +17,8 @@ abonelik yok, bulut yok.
 - YouTube bağlantısı ya da bilgisayarındaki bir video dosyasıyla çalışır
 - Konuşmayı tanır, çevirir ve yeni bir ses oluşturur
 - Seslendirmeden önce çeviriyi kontrol edip düzeltmene izin verir
-- Orijinale benzeyen bir ses, standart ses ya da kendi ses örneğini kullanır
+- En fazla 6 konuşmacıyı ayırt eder ve her birine kendi sesine benzeyen bir ses verir
+- İstersen standart ses ya da kendi ses örneğini kullanır
 - Çevrilen cümle daha uzun sürdüğünde görüntüyü yavaşlatabilir
 - Videoyu iki ses kanalı ve çevrilmiş altyazıyla kaydeder
 - Her video için birden fazla dili saklar, diller arasında geçiş yapılabilir
